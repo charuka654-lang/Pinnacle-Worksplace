@@ -1,0 +1,39 @@
+.hydration-walker {
+  overflow: visible;
+}
+
+.hydration-walker-body {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: hydration-bob 700ms ease-in-out infinite;
+}
+
+.hydration-walker-arm,
+.hydration-walker-leg {
+  transform-box: fill-box;
+  transform-origin: 50% 10%;
+  animation: hydration-step 700ms ease-in-out infinite alternate;
+}
+
+.hydration-walker-arm-right,
+.hydration-walker-leg-right {
+  animation-delay: -350ms;
+}
+
+@keyframes hydration-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2px); }
+}
+
+@keyframes hydration-step {
+  from { transform: rotate(-17deg); }
+  to { transform: rotate(17deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hydration-walker-body,
+  .hydration-walker-arm,
+  .hydration-walker-leg {
+    animation: none;
+  }
+}
