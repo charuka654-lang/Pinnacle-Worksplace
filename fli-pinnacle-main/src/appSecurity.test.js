@@ -9,6 +9,7 @@ import {
   validateMonthEndTransition,
   validateMonthEndDates,
   canManageMonthEndItems,
+  canManageFacilities1414,
   sanitizeMonthEndItems,
   validateProfilePhoto,
   canEditProfile,
@@ -94,13 +95,52 @@ test('widget visibility and ordering preferences are preserved', () => {
     { id: 'dilshan' },
     { visible: ['calendar'], order: ['calendar', 'greeting', 'calendar'] }
   );
-  assert.deepEqual(prefs.visible, ['calendar']);
+  assert.deepEqual(prefs.visible, [
+    'calendar',
+    'staff-directory',
+    'finance-gps-summary',
+    'collectionpulse-summary'
+  ]);
   assert.equal(prefs.order[0], 'calendar');
   assert.equal(new Set(prefs.order).size, prefs.order.length);
-  assert.deepEqual(
-    sanitizeWidgetPreferences({ id: 'dilshan' }, JSON.parse(JSON.stringify(prefs))).visible,
-    ['calendar']
+  const hidden = sanitizeWidgetPreferences(
+    { id: 'dilshan' },
+    { ...prefs, visible: ['calendar'] }
   );
+  assert.deepEqual(hidden.visible, ['calendar']);
+});
+
+test('Office Wi-Fi File Drop is available as a dashboard widget by default', () => {
+  const prefs = sanitizeWidgetPreferences({ id: 'rangika' }, null);
+  assert.equal(prefs.visible.includes('wifi-drop'), true);
+  assert.equal(prefs.order.includes('wifi-drop'), true);
+  assert.equal(prefs.visible.includes('staff-directory'), true);
+  assert.equal(prefs.order.includes('staff-directory'), true);
+  assert.equal(prefs.visible.includes('finance-gps-summary'), true);
+  assert.equal(prefs.order.includes('finance-gps-summary'), true);
+  assert.equal(prefs.visible.includes('collectionpulse-summary'), true);
+  assert.equal(prefs.order.includes('collectionpulse-summary'), true);
+  const otherUserPrefs = sanitizeWidgetPreferences({ id: 'dilshan' }, JSON.parse(JSON.stringify(prefs)));
+  assert.equal(otherUserPrefs.visible.includes('wifi-drop'), true);
+  assert.equal(otherUserPrefs.visible.includes('petty-cash'), false);
+  assert.equal(otherUserPrefs.visible.includes('morning-readiness'), false);
+});
+
+test('Finance GPS summary migrates into existing dashboards and remains hideable', () => {
+  const legacy = sanitizeWidgetPreferences(
+    { id: 'rangika' },
+    { version: 1, visible: ['calendar'], order: ['calendar'] }
+  );
+  assert.equal(legacy.version, 3);
+  assert.equal(legacy.visible.includes('finance-gps-summary'), true);
+  assert.equal(legacy.visible.includes('collectionpulse-summary'), true);
+
+  const hidden = sanitizeWidgetPreferences(
+    { id: 'rangika' },
+    { ...legacy, visible: ['calendar'] }
+  );
+  assert.equal(hidden.visible.includes('finance-gps-summary'), false);
+  assert.equal(hidden.visible.includes('collectionpulse-summary'), false);
 });
 
 test('month-end submission and approval enforce roles and dates', () => {
@@ -119,6 +159,7 @@ test('month-end submission and approval enforce roles and dates', () => {
 test('only Thamasha Hansi and Rangika can manage month-end jobs', () => {
   assert.equal(canManageMonthEndItems({ id: 'hansi' }), true);
   assert.equal(canManageMonthEndItems({ id: 'rangika', isAdmin: true }), true);
+  assert.equal(canManageMonthEndItems({ id: 'superuser', isSuperUser: true }), true);
   assert.equal(canManageMonthEndItems({ id: 'mahasen', isAdmin: true }), false);
   assert.equal(canManageMonthEndItems({ id: 'dinithi' }), false);
   assert.equal(validateMonthEndDates('2026-11-20', '2026-11-30'), true);
@@ -141,6 +182,30 @@ test('only Thamasha Hansi and Rangika can manage month-end jobs', () => {
   ]);
   assert.deepEqual(items.map(item => item.id), ['me-test']);
   assert.deepEqual(sanitizeMonthEndItems([]), []);
+});
+
+test('FLI 1414 edit access is limited to the five assigned users', () => {
+  for (const id of ['nayomi', 'mahasen', 'kanishka', 'hansi', 'rangika']) {
+    assert.equal(canManageFacilities1414({ id }), true);
+  }
+  assert.equal(canManageFacilities1414({ id: 'dinithi', isAdmin: true }), false);
+  assert.equal(canManageFacilities1414({ id: 'superuser', isSuperUser: true }), true);
+  assert.equal(
+    sanitizeWidgetPreferences({ id: 'dinithi' }, null).visible.includes('finance-1414'),
+    false
+  );
+});
+
+test('FLI 1414 summary is excluded from default and saved dashboard widgets', () => {
+  const actor = { id: 'dinithi' };
+  for (const preferences of [
+    null,
+    { visible: ['finance-1414'], order: ['finance-1414'] }
+  ]) {
+    const sanitized = sanitizeWidgetPreferences(actor, preferences);
+    assert.equal(sanitized.visible.includes('finance-1414'), false);
+    assert.equal(sanitized.order.includes('finance-1414'), false);
+  }
 });
 
 test('PDF report contains the private job and recent transactions', () => {

@@ -1,10 +1,11 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Activity,
   AlertTriangle,
   ArrowRight,
   Award,
   Bell,
+  BarChart3,
   Building2,
   Calendar,
   Check,
@@ -70,6 +71,7 @@ import {
   canViewMorningReadiness,
   sanitizeWidgetPreferences,
   canManageMonthEndItems,
+  canManageFacilities1414,
   sanitizeMonthEndItems,
   validateMonthEndDates,
   validateMonthEndTransition,
@@ -77,6 +79,25 @@ import {
   canEditProfile,
   createPettyCashPdf
 } from './appSecurity.js';
+import BubbleStaffDirectory from './features/staff-directory/BubbleStaffDirectory.jsx';
+import {
+  canManageStaffActions,
+  getDirectConversationId,
+  getDirectUnreadCount,
+  getSubordinateIds
+} from './features/staff-directory/staffDirectoryModel.js';
+import FinanceGpsModule from './features/finance-gps/FinanceGpsModule.tsx';
+import PriorityProgressWidget from './features/finance-gps/PriorityProgressWidget.jsx';
+import { DEFAULT_ACTIVITIES as DEFAULT_FINANCE_GPS_ACTIVITIES } from './features/finance-gps/data/defaultGpsData.ts';
+import SuperUserConsole from './features/admin/SuperUserConsole.jsx';
+import CollectionPulseModule from './features/collectionpulse/CollectionPulseModule.tsx';
+import CollectionPulseSummaryWidget from './features/collectionpulse/CollectionPulseSummaryWidget.tsx';
+import {
+  getCollectionPulseStorageKey,
+  normalizeCollectionPulseReport
+} from './features/collectionpulse/utils/reportStorage.ts';
+import EmployeeAvatar from './features/profile/EmployeeAvatar.jsx';
+import { AVATAR_GENDER_OPTIONS } from './features/profile/employeeAvatar.js';
 import './reminder.css';
 
 // ============================================================================
@@ -91,7 +112,6 @@ const INITIAL_USERS = [
     roleTitle: 'Finance Manager (HOD)',
     phone: '070-4320181',
     email: 'rangikae@fli.lk',
-    pin: '1234',
     supervisorId: null,
     isAdmin: true,
     brainColor: 'Red',
@@ -115,7 +135,6 @@ const INITIAL_USERS = [
     roleTitle: 'Assistant Manager',
     phone: '070-5407459',
     email: 'mahasenw@fli.lk',
-    pin: '1234',
     supervisorId: 'rangika',
     isAdmin: false,
     brainColor: 'Green',
@@ -135,7 +154,6 @@ const INITIAL_USERS = [
     roleTitle: 'Senior Finance Executive',
     phone: '070-5407333',
     email: 'kanishkac@fli.lk',
-    pin: '1234',
     supervisorId: 'mahasen',
     isAdmin: false,
     brainColor: 'Purple',
@@ -155,7 +173,6 @@ const INITIAL_USERS = [
     roleTitle: 'Senior Finance Executive',
     phone: '070-4765939',
     email: 'thamashah@fli.lk',
-    pin: '1234',
     supervisorId: 'kanishka',
     isAdmin: false,
     brainColor: 'Blue',
@@ -175,7 +192,6 @@ const INITIAL_USERS = [
     roleTitle: 'Finance Executive',
     phone: '070-47709654',
     email: 'nayomie@fli.lk',
-    pin: '1234',
     supervisorId: 'kanishka',
     isAdmin: false,
     brainColor: 'Blue',
@@ -195,7 +211,6 @@ const INITIAL_USERS = [
     roleTitle: 'Finance Executive',
     phone: '070-4770964',
     email: 'dilshank@fli.lk',
-    pin: '1234',
     supervisorId: 'kanishka',
     isAdmin: false,
     brainColor: 'Purple',
@@ -215,7 +230,6 @@ const INITIAL_USERS = [
     roleTitle: 'Junior Finance Executive',
     phone: '070-4770917',
     email: 'nikeshalac@fli.lk',
-    pin: '1234',
     supervisorId: 'hansi',
     isAdmin: false,
     brainColor: 'Green',
@@ -235,7 +249,6 @@ const INITIAL_USERS = [
     roleTitle: 'Junior Finance Executive',
     phone: '070-4765873',
     email: 'shanip@fli.lk',
-    pin: '1234',
     supervisorId: 'hansi',
     isAdmin: false,
     brainColor: 'Red',
@@ -255,7 +268,6 @@ const INITIAL_USERS = [
     roleTitle: 'Junior Finance Executive',
     phone: '070-4777742',
     email: 'dinithip@fli.lk',
-    pin: '1234',
     supervisorId: 'hansi',
     isAdmin: false,
     brainColor: 'Red',
@@ -275,7 +287,6 @@ const INITIAL_USERS = [
     roleTitle: 'Finance Executive',
     phone: '070-4770907',
     email: 'charukaw@fli.lk',
-    pin: '1234',
     supervisorId: 'nayomi',
     isAdmin: false,
     brainColor: 'Green',
@@ -295,7 +306,6 @@ const INITIAL_USERS = [
     roleTitle: 'Junior Finance Executive',
     phone: '070-4770955',
     email: 'gayodhyaa@fli.lk',
-    pin: '1234',
     supervisorId: 'nayomi',
     isAdmin: false,
     brainColor: 'Blue',
@@ -315,7 +325,6 @@ const INITIAL_USERS = [
     roleTitle: 'Senior Finance Executive',
     phone: '070-5407412',
     email: 'dilshann@fli.lk',
-    pin: '1234',
     supervisorId: 'nayomi',
     isAdmin: false,
     brainColor: 'Blue',
@@ -335,7 +344,6 @@ const INITIAL_USERS = [
     roleTitle: 'Accounts Assistant',
     phone: '070-4777841',
     email: 'dhanushkac@fli.lk',
-    pin: '1234',
     supervisorId: 'nayomi',
     isAdmin: false,
     brainColor: 'Green',
@@ -349,6 +357,28 @@ const INITIAL_USERS = [
     qualifications: []
   }
 ];
+
+const SUPERUSER_PROFILE = {
+  id: 'superuser',
+  empCode: 'FLI-SUPER-001',
+  name: 'FLi Super User',
+  roleTitle: 'System Super User',
+  phone: '',
+  email: 'superuser@fli.lk',
+  supervisorId: null,
+  isAdmin: true,
+  isSuperUser: true,
+  brainColor: 'Purple',
+  joiningDate: '2026-01-01',
+  onLeave: false,
+  coveringUserId: '',
+  photoUrl: '',
+  gender: 'unspecified',
+  bio: 'System administrator account.',
+  health: { heightCm: 165, weightKg: 60, bloodGroup: '', notes: '' },
+  experiences: [],
+  qualifications: []
+};
 
 const BRAIN_COLOR_STYLES = {
   Red: { badge: 'bg-rose-50 text-rose-700 border-rose-200', dot: 'bg-rose-500', label: 'Red • Action & Results' },
@@ -1061,10 +1091,113 @@ function FourStageBadge({ status }) {
 
 const PETTY_CASH_STORAGE_KEY = 'fli-petty-cash-state-v1';
 const MONTH_END_STORAGE_KEY = 'fli-month-end-items-v1';
+const FINANCE_GPS_STORAGE_KEY = 'fli-finance-gps-activities-v1';
+const FINANCE_GPS_NOTES_STORAGE_KEY = 'fli-finance-gps-notes-v1';
+const USER_AVATAR_GENDER_STORAGE_KEY = 'fli-user-avatar-genders-v1';
+const APP_DATA_STORAGE_KEYS = {
+  pettyCashState: PETTY_CASH_STORAGE_KEY,
+  monthEndItems: MONTH_END_STORAGE_KEY,
+  financeGpsActivities: FINANCE_GPS_STORAGE_KEY,
+  financeGpsManagerNotes: FINANCE_GPS_NOTES_STORAGE_KEY,
+  avatarGenders: USER_AVATAR_GENDER_STORAGE_KEY
+};
+
+function readStoredAppData(key) {
+  if (typeof window === 'undefined') return null;
+  try {
+    const saved = window.localStorage.getItem(key);
+    return saved === null ? null : JSON.parse(saved);
+  } catch (error) {
+    console.error(`Unable to read saved application data (${key}).`, error);
+    return null;
+  }
+}
+
+function loadUsersWithAvatarGender() {
+  const defaultUsers = INITIAL_USERS.map(user => ({ ...user, gender: 'unspecified' }));
+  if (typeof window === 'undefined') return defaultUsers;
+  try {
+    const saved = window.localStorage.getItem(USER_AVATAR_GENDER_STORAGE_KEY);
+    if (saved === null) return defaultUsers;
+    const genders = JSON.parse(saved);
+    if (!genders || typeof genders !== 'object' || Array.isArray(genders)) {
+      throw new Error('Saved avatar gender preferences have an invalid shape.');
+    }
+    return defaultUsers.map(user => ({
+      ...user,
+      gender: AVATAR_GENDER_OPTIONS.includes(genders[user.id])
+        ? genders[user.id]
+        : 'unspecified'
+    }));
+  } catch (error) {
+    console.error('Unable to load avatar gender preferences.', error);
+    return defaultUsers;
+  }
+}
+
+function getDefaultFinanceGpsActivities() {
+  return DEFAULT_FINANCE_GPS_ACTIVITIES.map(activity => ({ ...activity }));
+}
+
+function loadFinanceGpsActivities() {
+  if (typeof window === 'undefined') return getDefaultFinanceGpsActivities();
+  try {
+    const saved = window.localStorage.getItem(FINANCE_GPS_STORAGE_KEY);
+    if (saved === null) return getDefaultFinanceGpsActivities();
+    const activities = JSON.parse(saved);
+    const priorities = ['P1', 'P2', 'P3', 'P4'];
+    const statuses = ['Not started', 'On track', 'At risk', 'Delayed', 'Completed'];
+    const frequencies = ['Daily', 'Weekly', 'Monthly', 'One-off', 'As per LRA schedule'];
+    if (!Array.isArray(activities) || !activities.every(activity =>
+      activity &&
+      typeof activity.ref === 'string' &&
+      priorities.includes(activity.p) &&
+      typeof activity.strategy === 'string' &&
+      typeof activity.activity === 'string' &&
+      typeof activity.owner === 'string' &&
+      frequencies.includes(activity.freq) &&
+      statuses.includes(activity.status) &&
+      Number.isFinite(Number(activity.q3)) &&
+      Number.isFinite(Number(activity.q4))
+    )) {
+      throw new Error('Saved Finance GPS activity data has an invalid shape.');
+    }
+    return activities.map(activity => ({
+      ...activity,
+      evidenceRef: typeof activity.evidenceRef === 'string' ? activity.evidenceRef : ''
+    }));
+  } catch (error) {
+    console.error('Unable to load saved Finance GPS activities.', error);
+    return getDefaultFinanceGpsActivities();
+  }
+}
+
+function loadFinanceGpsNotes() {
+  if (typeof window === 'undefined') return {};
+  try {
+    const saved = window.localStorage.getItem(FINANCE_GPS_NOTES_STORAGE_KEY);
+    if (saved === null) return {};
+    const notes = JSON.parse(saved);
+    if (!notes || typeof notes !== 'object' || Array.isArray(notes)) {
+      throw new Error('Saved Finance GPS review notes have an invalid shape.');
+    }
+    return Object.fromEntries(
+      Object.entries(notes).filter(([, note]) => typeof note === 'string')
+    );
+  } catch (error) {
+    console.error('Unable to load saved Finance GPS review notes.', error);
+    return {};
+  }
+}
 
 export default function App() {
-  const [users, setUsers] = useState(INITIAL_USERS);
+  const [users, setUsers] = useState(loadUsersWithAvatarGender);
   const [currentUserId, setCurrentUserId] = useState(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [authError, setAuthError] = useState('');
+  const [databaseSaveError, setDatabaseSaveError] = useState('');
+  const [forcedPasswordChangeUserId, setForcedPasswordChangeUserId] = useState(null);
+  const [appDataLoadedUserId, setAppDataLoadedUserId] = useState(null);
   const [darkMode, setDarkMode] = useState(false);
   const [eyeCareMode, setEyeCareMode] = useState(true);
   const [activeNav, setActiveNav] = useState('dashboard');
@@ -1110,6 +1243,9 @@ export default function App() {
 
   // Tasks, Month-End & Reconciliations
   const [tasks, setTasks] = useState(INITIAL_TASKS);
+  const [financeGpsActivities, setFinanceGpsActivities] = useState(loadFinanceGpsActivities);
+  const [financeGpsManagerNotes, setFinanceGpsManagerNotes] = useState(loadFinanceGpsNotes);
+  const [collectionPulseReport, setCollectionPulseReport] = useState(null);
   const [monthEndItems, setMonthEndItems] = useState(() => {
     if (typeof window === 'undefined') return INITIAL_MONTH_END_ITEMS;
     try {
@@ -1217,27 +1353,14 @@ export default function App() {
     }
   ]);
 
-  // Office Wi-Fi Speed File Drop
-  const [wifiFiles, setWifiFiles] = useState([
-    {
-      id: 'wf-1',
-      name: 'Daily_Cashflow_Template_2026.xlsx',
-      size: '420 KB',
-      category: 'Cashflow',
-      visibility: 'everyone',
-      targetUserId: '',
-      uploadedById: 'shani',
-      time: '08:40 AM'
-    }
-  ]);
-
   // Chat Channels (Group & Individual 1-on-1 DMs)
-  const [chatGroups] = useState([
+  const [chatGroups, setChatGroups] = useState([
     { id: 'grp-general', name: '# Finance General' },
     { id: 'grp-recs', name: '# Reconciliations' },
     { id: 'grp-entries', name: '# Daily Entries' }
   ]);
   const [activeChatChannel, setActiveChatChannel] = useState('grp-general');
+  const [readChatChannels, setReadChatChannels] = useState([]);
   const [chatMessages, setChatMessages] = useState([
     {
       id: 'm-1',
@@ -1283,10 +1406,55 @@ export default function App() {
   const [notesByUser, setNotesByUser] = useState({});
   const [waterGlassesByUser, setWaterGlassesByUser] = useState({});
 
-  const currentUser = users.find(u => u.id === currentUserId) || null;
+  const currentUser = users.find(u => u.id === currentUserId) ||
+    (currentUserId === SUPERUSER_PROFILE.id ? SUPERUSER_PROFILE : null);
+
+  const saveAppDataToServer = useCallback(async (key, value) => {
+    const response = await fetch('/api/app-data', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ key, value })
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || 'Could not save application data to the server.');
+  }, []);
+
+  const persistAppData = useCallback((key, value) => {
+    if (key === 'pettyCashState' && currentUser && currentUser.id !== 'dinithi') return;
+    if (
+      ['financeGpsActivities', 'financeGpsManagerNotes'].includes(key) &&
+      currentUser &&
+      !canManageFacilities1414(currentUser)
+    ) return;
+    if (
+      key === 'monthEndItems' &&
+      currentUser &&
+      !canManageMonthEndItems(currentUser) &&
+      JSON.stringify(value) === JSON.stringify(INITIAL_MONTH_END_ITEMS)
+    ) return;
+    const storageKey = key === 'dashboardPreferences' && currentUser
+      ? `fli-dashboard-${currentUser.id}`
+      : APP_DATA_STORAGE_KEYS[key];
+    if (storageKey) {
+      try {
+        window.localStorage.setItem(storageKey, JSON.stringify(value));
+      } catch (error) {
+        console.error(`Unable to save local cache (${storageKey}).`, error);
+      }
+    }
+    if (!currentUser || appDataLoadedUserId !== currentUser.id) return;
+    void saveAppDataToServer(key, value)
+      .then(() => setDatabaseSaveError(''))
+      .catch(error => {
+        console.error(`Unable to save ${key} to the server database.`, error);
+        setDatabaseSaveError(error.message || `Unable to save ${key} to the server database.`);
+      });
+  }, [currentUser, appDataLoadedUserId, saveAppDataToServer]);
 
   useEffect(() => {
     if (!currentUser) return;
+    if (dashboardPreferencesUserId === currentUser.id) return;
     try {
       const saved = JSON.parse(localStorage.getItem(`fli-dashboard-${currentUser.id}`));
       setDashboardPreferences(sanitizeWidgetPreferences(currentUser, saved));
@@ -1295,37 +1463,226 @@ export default function App() {
       setDashboardPreferences(sanitizeWidgetPreferences(currentUser, null));
       setDashboardPreferencesUserId(currentUser.id);
     }
-  }, [currentUserId, currentUser]);
+  }, [currentUserId, currentUser, dashboardPreferencesUserId]);
 
   useEffect(() => {
     if (!currentUser || dashboardPreferencesUserId !== currentUser.id) return;
-    localStorage.setItem(
-      `fli-dashboard-${currentUser.id}`,
-      JSON.stringify(sanitizeWidgetPreferences(currentUser, dashboardPreferences))
-    );
-  }, [dashboardPreferences, dashboardPreferencesUserId, currentUserId, currentUser]);
+    const sanitized = sanitizeWidgetPreferences(currentUser, dashboardPreferences);
+    persistAppData('dashboardPreferences', sanitized);
+  }, [dashboardPreferences, dashboardPreferencesUserId, appDataLoadedUserId, currentUserId, currentUser, persistAppData]);
   const isSidebarOpen = isMobileNavOpen || isSidebarHovered || isSidebarPinned;
 
-  const showToast = (msg) => {
+  const showToast = useCallback((msg) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 4200);
+  }, []);
+
+  const loadAppDataForUser = useCallback(async (userId) => {
+    if (userId !== SUPERUSER_PROFILE.id && !INITIAL_USERS.some(user => user.id === userId)) {
+      throw new Error('The signed-in account is not part of this application.');
+    }
+    const response = await fetch('/api/app-data', { credentials: 'same-origin' });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || 'Could not load data from the server database.');
+    let values = payload.values || {};
+    const legacyValues = {
+      ...Object.fromEntries(Object.entries(APP_DATA_STORAGE_KEYS)
+        .map(([key, storageKey]) => [key, readStoredAppData(storageKey)])),
+      dashboardPreferences: readStoredAppData(`fli-dashboard-${userId}`)
+    };
+    let initializedLegacyData = false;
+    const actor = userId === SUPERUSER_PROFILE.id
+      ? SUPERUSER_PROFILE
+      : INITIAL_USERS.find(user => user.id === userId);
+    for (const [key, value] of Object.entries(legacyValues)) {
+      if (value === null || Object.hasOwn(values, key)) continue;
+      if (key === 'pettyCashState' && userId !== 'dinithi') continue;
+      if (key === 'monthEndItems' && !canManageMonthEndItems(actor)) continue;
+      if (
+        ['financeGpsActivities', 'financeGpsManagerNotes'].includes(key) &&
+        !canManageFacilities1414(actor)
+      ) continue;
+      const saveResponse = await fetch('/api/app-data', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ key, value, initialize: true })
+      });
+      const savePayload = await saveResponse.json();
+      if (!saveResponse.ok) {
+        throw new Error(savePayload.error || 'Could not migrate existing data to the server database.');
+      }
+      initializedLegacyData = true;
+    }
+    if (initializedLegacyData) {
+      const refreshed = await fetch('/api/app-data', { credentials: 'same-origin' });
+      const refreshedPayload = await refreshed.json();
+      if (!refreshed.ok) throw new Error(refreshedPayload.error || 'Could not refresh server data.');
+      values = refreshedPayload.values || {};
+    }
+
+    if (userId === 'dinithi' && values.pettyCashState) {
+      setPettyCashState(sanitizePettyCashState(values.pettyCashState));
+    } else if (userId !== 'dinithi') {
+      setPettyCashState(createInitialPettyCashState());
+    }
+    if (Array.isArray(values.monthEndItems)) {
+      setMonthEndItems(sanitizeMonthEndItems(values.monthEndItems, INITIAL_MONTH_END_ITEMS));
+    }
+    if (Array.isArray(values.financeGpsActivities)) {
+      setFinanceGpsActivities(values.financeGpsActivities);
+    }
+    if (values.financeGpsManagerNotes && typeof values.financeGpsManagerNotes === 'object') {
+      setFinanceGpsManagerNotes(values.financeGpsManagerNotes);
+    }
+    try {
+      const savedReport = localStorage.getItem(getCollectionPulseStorageKey(userId));
+      setCollectionPulseReport(
+        savedReport ? normalizeCollectionPulseReport(JSON.parse(savedReport)) : null
+      );
+    } catch (error) {
+      console.error(`Unable to load CollectionPulse report for ${userId}.`, error);
+      setCollectionPulseReport(null);
+    }
+    if (values.avatarGenders && typeof values.avatarGenders === 'object') {
+      setUsers(previous => previous.map(user => ({
+        ...user,
+        gender: AVATAR_GENDER_OPTIONS.includes(values.avatarGenders[user.id])
+          ? values.avatarGenders[user.id]
+          : 'unspecified'
+      })));
+    }
+    const account = userId === SUPERUSER_PROFILE.id
+      ? SUPERUSER_PROFILE
+      : INITIAL_USERS.find(user => user.id === userId);
+    const preferences = sanitizeWidgetPreferences(account, values.dashboardPreferences || null);
+    setDashboardPreferences(preferences);
+    setDashboardPreferencesUserId(userId);
+    setAppDataLoadedUserId(userId);
+    const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    setDutyInRecords(previous => (previous[userId] ? previous : { ...previous, [userId]: timeStr }));
+    setCurrentUserId(userId);
+    setForcedPasswordChangeUserId(null);
+    setAuthError('');
+    setActiveNav('dashboard');
+    setShowWelcomeModal(true);
+  }, []);
+
+  const handleLogin = useCallback(async (identifier, password) => {
+    const response = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ identifier, password })
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || 'Unable to sign in.');
+    if (payload.mustChangePassword) setForcedPasswordChangeUserId(payload.userId);
+    return payload;
+  }, []);
+
+  const handleLogout = useCallback(async () => {
+    const response = await fetch('/api/auth/logout', {
+      method: 'POST',
+      credentials: 'same-origin'
+    });
+    const payload = await response.json();
+    if (!response.ok) {
+      showToast(payload.error || 'Could not sign out. Please try again.');
+      return;
+    }
+    setAppDataLoadedUserId(null);
+    setCurrentUserId(null);
+    setForcedPasswordChangeUserId(null);
+    setShowWelcomeModal(false);
+  }, [showToast]);
+
+  const handleChangePassword = useCallback(async (currentPassword, newPassword) => {
+    const response = await fetch('/api/auth/password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ currentPassword, newPassword })
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || 'Could not change your password.');
+  }, []);
+
+  const handleAdminResetPassword = async (userId, temporaryPassword) => {
+    const response = await fetch('/api/auth/admin-reset-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ userId, temporaryPassword })
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || 'Could not reset the employee password.');
   };
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(PETTY_CASH_STORAGE_KEY, JSON.stringify(pettyCashState));
-    } catch (error) {
-      console.error('Unable to save petty-cash state.', error);
-    }
-  }, [pettyCashState]);
+    let cancelled = false;
+    const restoreSession = async () => {
+      try {
+        const response = await fetch('/api/auth/session', { credentials: 'same-origin' });
+        if (response.status === 401) return;
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.error || 'Could not verify the sign-in session.');
+        if (cancelled) return;
+        if (payload.mustChangePassword) {
+          setForcedPasswordChangeUserId(payload.userId);
+        } else {
+          await loadAppDataForUser(payload.userId);
+          if (!cancelled) setShowWelcomeModal(false);
+        }
+      } catch (error) {
+        if (!cancelled) setAuthError(error.message || 'The server database is unavailable.');
+      } finally {
+        if (!cancelled) setAuthReady(true);
+      }
+    };
+    void restoreSession();
+    return () => {
+      cancelled = true;
+    };
+  }, [loadAppDataForUser]);
 
   useEffect(() => {
+    persistAppData('pettyCashState', pettyCashState);
+  }, [pettyCashState, appDataLoadedUserId, currentUser, persistAppData]);
+
+  useEffect(() => {
+    persistAppData('monthEndItems', monthEndItems);
+  }, [monthEndItems, appDataLoadedUserId, currentUser, persistAppData]);
+
+  useEffect(() => {
+    persistAppData('financeGpsActivities', financeGpsActivities);
+  }, [financeGpsActivities, appDataLoadedUserId, currentUser, persistAppData]);
+
+  useEffect(() => {
+    persistAppData('financeGpsManagerNotes', financeGpsManagerNotes);
+  }, [financeGpsManagerNotes, appDataLoadedUserId, currentUser, persistAppData]);
+
+  useEffect(() => {
+    if (!currentUser || appDataLoadedUserId !== currentUser.id) return;
     try {
-      window.localStorage.setItem(MONTH_END_STORAGE_KEY, JSON.stringify(monthEndItems));
+      if (collectionPulseReport) {
+        localStorage.setItem(
+          getCollectionPulseStorageKey(currentUser.id),
+          JSON.stringify(collectionPulseReport)
+        );
+      } else {
+        localStorage.removeItem(getCollectionPulseStorageKey(currentUser.id));
+      }
     } catch (error) {
-      console.error('Unable to save month-end items.', error);
+      console.error('Unable to save the CollectionPulse report in this browser.', error);
+      showToast('Unable to save the CollectionPulse report in this browser.');
     }
-  }, [monthEndItems]);
+  }, [collectionPulseReport, appDataLoadedUserId, currentUser, showToast]);
+
+  useEffect(() => {
+    const genders = Object.fromEntries(users.map(user => [user.id, user.gender || 'unspecified']));
+    persistAppData('avatarGenders', genders);
+  }, [users, appDataLoadedUserId, currentUser, persistAppData]);
 
   const handleRecordPettyCashExpense = (entry) => {
     try {
@@ -1425,24 +1782,89 @@ export default function App() {
   const formattedClock = nowTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   const dailyQuote = DAILY_QUOTES[nowTime.getDate() % DAILY_QUOTES.length];
 
-  // Login Handler (Records First Duty-In Time)
-  const handleLogin = (userId) => {
-    const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    setDutyInRecords(prev => (prev[userId] ? prev : { ...prev, [userId]: timeStr }));
-    setCurrentUserId(userId);
-    setActiveNav('dashboard');
-    setShowWelcomeModal(true);
+  const handleOpenDirectChat = colleagueId => {
+    const colleague = users.find(user => user.id === colleagueId);
+    if (!currentUser || !colleague || colleague.id === currentUser.id) return;
+    const channelId = getDirectConversationId(currentUser.id, colleague.id);
+    setActiveChatChannel(channelId);
+    setReadChatChannels(previous => previous.includes(channelId) ? previous : [...previous, channelId]);
+    setShowChatWidget(true);
   };
 
-  // Helper: Get all subordinates recursively
-  const getSubordinateIds = (managerId) => {
-    const direct = users.filter(u => u.supervisorId === managerId).map(u => u.id);
-    let all = [...direct];
-    direct.forEach(dId => {
-      all = [...all, ...getSubordinateIds(dId)];
+  const handleStartGroupChat = participantIds => {
+    if (!canManageStaffActions(currentUser)) {
+      showToast('Group chat creation is limited to HOD and Super User roles.');
+      return;
+    }
+    const recipients = [...new Set(participantIds)].filter(id => {
+      const employee = users.find(user => user.id === id);
+      return employee && canManageStaffActions(currentUser, employee, users);
     });
-    return all;
+    if (recipients.length < 2) {
+      showToast('Select at least two colleagues within your reporting scope.');
+      return;
+    }
+    const participantSet = [...new Set([currentUser.id, ...recipients])].sort();
+    const channelId = `grp-dir-${participantSet.join('-')}`;
+    const participantNames = participantSet
+      .map(id => users.find(user => user.id === id)?.name.split(' ')[0])
+      .filter(Boolean);
+    setChatGroups(previous => previous.some(group => group.id === channelId)
+      ? previous
+      : [...previous, { id: channelId, name: `Group: ${participantNames.join(', ')}` }]);
+    setActiveChatChannel(channelId);
+    setShowChatWidget(true);
   };
+
+  const handleAssignStaffTask = (employee, title, timeSlot) => {
+    if (!canManageStaffActions(currentUser, employee, users)) {
+      showToast('Only an HOD within their reporting tree or a Super User can assign a task.');
+      return;
+    }
+    if (!employee || !title.trim()) return;
+    setTasks(previous => [...previous, {
+      id: `t-directory-${Date.now()}`,
+      userId: employee.id,
+      title: title.trim(),
+      category: 'Assigned',
+      timeSlot: timeSlot.trim(),
+      allocatedMinutes: 30,
+      actualMinutes: 0,
+      status: 'pending',
+      accepted: false,
+      remark: `Assigned by ${currentUser.name}`,
+      subItems: []
+    }]);
+    showToast(`Task assigned to ${employee.name}.`);
+  };
+
+  const totalUnreadCount = currentUser
+    ? users.reduce((total, user) => total + (user.id === currentUser.id
+      ? 0
+      : getDirectUnreadCount(
+          chatMessages,
+          getDirectConversationId(currentUser.id, user.id),
+          currentUser.id,
+          readChatChannels
+        )), 0)
+    : 0;
+  const activeDirectColleague = currentUser
+    ? users.find(user =>
+        user.id !== currentUser.id &&
+        getDirectConversationId(currentUser.id, user.id) === activeChatChannel
+      )
+    : null;
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return undefined;
+    const originalTitle = document.title;
+    document.title = totalUnreadCount > 0
+      ? `(${totalUnreadCount}) FLi Pinnacle`
+      : 'FLi Pinnacle';
+    return () => {
+      document.title = originalTitle;
+    };
+  }, [totalUnreadCount]);
 
   // Top Performer from Our Pledge Ratings
   const getTopPledgeLeader = () => {
@@ -1558,6 +1980,9 @@ export default function App() {
       time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     };
     setChatMessages(prev => [...prev, msg]);
+    if (channelId.startsWith('dm-')) {
+      setReadChatChannels(previous => previous.includes(channelId) ? previous : [...previous, channelId]);
+    }
     setChatPopupAlert({ senderName: currentUser.name, text: msg.text, channelId });
     setTimeout(() => setChatPopupAlert(null), 4000);
   };
@@ -1565,18 +1990,19 @@ export default function App() {
   if (!currentUser) {
     return (
       <LoginScreen
-        users={users}
+        authReady={authReady}
+        authError={authError}
+        forcedUserId={forcedPasswordChangeUserId}
         onLogin={handleLogin}
-        onActivateUser={(updatedUser) =>
-          setUsers(prev => prev.map(u => (u.id === updatedUser.id ? updatedUser : u)))
-        }
+        onAuthenticated={loadAppDataForUser}
+        onChangePassword={handleChangePassword}
       />
     );
   }
 
   const subordinateIds = currentUser.isAdmin
     ? users.filter(u => u.id !== currentUser.id).map(u => u.id)
-    : getSubordinateIds(currentUser.id);
+    : getSubordinateIds(currentUser.id, users);
   const canViewTeam = currentUser.isAdmin || subordinateIds.length > 0;
 
   const myTasks = tasks.filter(t => {
@@ -1636,18 +2062,24 @@ export default function App() {
               badge: isPettyCashLowBalance(pettyCashState.job) ? '!' : null
             }]
           : []),
-        { id: 'facilities-repayment', label: 'Facilities & Repayment Details', icon: Building2, badge: null }
+        { id: 'facilities-repayment', label: 'Facilities & Repayments', icon: Building2, badge: null },
+        { id: 'finance-gps', label: '1414 GPS & Strategy Compliance', icon: Activity, badge: null },
+        { id: 'collectionpulse', label: 'CollectionPulse Analytics', icon: BarChart3, badge: null }
       ]
     },
     {
       key: 'gov',
       label: 'Team & Governance',
       items: [
+        { id: 'staff-directory', label: 'Bubble Staff Directory', icon: Users, badge: null },
         ...(canViewTeam
           ? [{ id: 'tree', label: 'Tree View & Approvals', icon: Users, badge: pendingApprovalsCount || null }]
           : []),
         { id: 'reports', label: 'Reports & Analytics (PDF)', icon: Printer, badge: null },
-        ...(currentUser.isAdmin ? [{ id: 'admin', label: 'HOD Control Center', icon: Shield, badge: null }] : [])
+        ...(currentUser.isAdmin ? [{ id: 'admin', label: 'HOD Control Center', icon: Shield, badge: null }] : []),
+        ...(currentUser.isSuperUser
+          ? [{ id: 'super-admin', label: 'Super User Administration', icon: Shield, badge: null }]
+          : [])
       ]
     },
     {
@@ -1681,16 +2113,20 @@ export default function App() {
           isSidebarOpen ? 'w-72' : 'w-[68px]'
         } ${isMobileNavOpen ? 'mobile-open' : ''}`}
       >
-        {/* Brand Header with Crisp White Badge & Royal Blue "FLi" Letters */}
+        {/* Brand Header with Royal Blue Logo Badges */}
         <div className="h-16 px-3.5 flex items-center justify-between border-b border-blue-800/70 shrink-0">
           <div className="flex items-center gap-3 overflow-hidden">
-            <div className="w-10 h-10 rounded-xl bg-white text-[#0D2B5B] border-2 border-amber-400 font-black text-base flex items-center justify-center shrink-0 shadow">
-              FLi
+            <div className="w-10 h-10 rounded-xl bg-[#153682] border-2 border-amber-400 flex items-center justify-center shrink-0 shadow overflow-hidden">
+              <img
+                src="/fli-logo.png"
+                alt=""
+                className="w-full h-full object-contain"
+              />
             </div>
             {isSidebarOpen && (
-              <div className="truncate bg-white px-2.5 py-1 rounded-xl border border-amber-300">
-                <div className="font-black text-xs tracking-tight text-[#0D2B5B]">FLi Pinnacle</div>
-                <div className="text-[9px] text-blue-700 font-bold uppercase tracking-wider">
+              <div className="truncate bg-[#153682] px-2.5 py-1 rounded-xl border border-amber-300">
+                <div className="font-black text-xs tracking-tight text-white">FLi Pinnacle</div>
+                <div className="text-[9px] text-amber-200 font-bold uppercase tracking-wider">
                   Future Life Investments Limited
                 </div>
               </div>
@@ -1768,7 +2204,7 @@ export default function App() {
         <div className="p-2.5 border-t border-blue-800/70 shrink-0">
           <button
             onClick={() => {
-              setCurrentUserId(null);
+              void handleLogout();
               setIsMobileNavOpen(false);
             }}
             className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold text-rose-200 hover:bg-rose-500/20 transition"
@@ -1810,9 +2246,14 @@ export default function App() {
             >
               <Menu className="w-5 h-5 text-[#0D2B5B] dark:text-amber-300" />
             </button>
-            <div className="bg-white border-2 border-[#0D2B5B] px-3 py-1 rounded-xl flex items-center gap-2 shadow-sm">
-              <span className="font-black text-sm text-[#0D2B5B] tracking-tight">FLi Pinnacle</span>
-              <span className="text-[10px] font-bold text-blue-700 hidden sm:inline">
+            <div className="bg-[#153682] border-2 border-amber-400 px-3 py-1 rounded-xl flex items-center gap-2 shadow-sm">
+              <img
+                src="/fli-logo.png"
+                alt=""
+                className="w-10 h-8 object-contain rounded-md shrink-0"
+              />
+              <span className="font-black text-sm text-white tracking-tight">FLi Pinnacle</span>
+              <span className="text-[10px] font-bold text-amber-200 hidden sm:inline">
                 • Future Life Investments Limited
               </span>
             </div>
@@ -1879,13 +2320,9 @@ export default function App() {
                     </button>
                   </div>
                   <WifiQuickDropForm
-                    users={users}
-                    currentUser={currentUser}
-                    wifiFiles={wifiFiles}
-                    onUpload={(newFile) => {
-                      setWifiFiles(prev => [newFile, ...prev]);
-                      showToast(`Shared ${newFile.name} over Office LAN!`);
-                    }}
+                    darkMode={darkMode}
+                    compact
+                    showToast={showToast}
                   />
                 </div>
               )}
@@ -1906,11 +2343,7 @@ export default function App() {
               className="flex items-center gap-2 pl-2 pr-3 py-1.5 rounded-xl bg-[#0D2B5B] text-white hover:bg-blue-900 transition"
             >
               <div className="w-7 h-7 rounded-lg bg-amber-400 text-[#0D2B5B] font-black text-xs flex items-center justify-center overflow-hidden">
-                {currentUser.photoUrl ? (
-                  <img src={currentUser.photoUrl} alt={currentUser.name} className="w-full h-full object-cover" />
-                ) : (
-                  currentUser.name.charAt(0)
-                )}
+                <EmployeeAvatar user={currentUser} alt="" className="h-full w-full object-cover" />
               </div>
               <div className="text-left hidden sm:block">
                 <div className="text-xs font-extrabold leading-tight">{currentUser.name.split(' ')[0]}</div>
@@ -1925,6 +2358,11 @@ export default function App() {
           <div className="fixed top-20 right-5 z-50 max-w-md bg-[#0D2B5B] text-white border-l-4 border-amber-400 px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-3 text-xs font-bold">
             <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
             <span>{toastMessage}</span>
+          </div>
+        )}
+        {databaseSaveError && (
+          <div role="alert" className="fixed top-32 right-5 z-50 max-w-md bg-rose-50 text-rose-800 border border-rose-300 px-4 py-3 rounded-2xl shadow-xl text-xs font-bold">
+            Server database save failed: {databaseSaveError}
           </div>
         )}
 
@@ -1967,6 +2405,8 @@ export default function App() {
               quickLinks={quickLinks}
               onAddQuickLink={(ql) => setQuickLinks(prev => [...prev, ql])}
               tasks={tasks}
+              financeGpsActivities={financeGpsActivities}
+              collectionPulseReport={collectionPulseReport}
               bankRecs={bankRecs}
               allocatedEntries={allocatedEntries}
               dinithiSlipsAcked={dinithiSlipsAcked}
@@ -1987,12 +2427,25 @@ export default function App() {
               onWidgetPreferencesChange={(next) =>
                 setDashboardPreferences(sanitizeWidgetPreferences(currentUser, next))
               }
-              onOpenDirectChat={(colleagueId) => {
-                const dmId = `dm-${[currentUser.id, colleagueId].sort().join('-')}`;
-                setActiveChatChannel(dmId);
-                setShowChatWidget(true);
-              }}
+              onOpenDirectChat={handleOpenDirectChat}
+              onAssignTask={handleAssignStaffTask}
+              chatMessages={chatMessages}
+              readChannels={readChatChannels}
               showToast={showToast}
+            />
+          )}
+
+          {activeNav === 'staff-directory' && (
+            <BubbleStaffDirectory
+              currentUser={currentUser}
+              users={users}
+              tasks={tasks}
+              chatMessages={chatMessages}
+              readChannels={readChatChannels}
+              darkMode={darkMode}
+              onOpenDirectChat={handleOpenDirectChat}
+              onStartGroupChat={handleStartGroupChat}
+              onAssignTask={handleAssignStaffTask}
             />
           )}
 
@@ -2401,9 +2854,14 @@ export default function App() {
               currentUser={currentUser}
               users={users}
               darkMode={darkMode}
+              onChangePassword={handleChangePassword}
               onSubmitProfileUpdate={(updates) => {
                 if (!canEditProfile(currentUser, currentUser.id)) {
                   showToast('You are not authorized to edit this profile.');
+                  return;
+                }
+                if (!AVATAR_GENDER_OPTIONS.includes(updates.gender)) {
+                  showToast('Choose a valid gender option for the default avatar.');
                   return;
                 }
                 if (currentUser.isAdmin || !currentUser.supervisorId) {
@@ -2445,6 +2903,14 @@ export default function App() {
                 setTasks(prev => prev.map(t => (t.id === id ? { ...t, ...patch } : t)));
                 showToast('KPI / JD updated.');
               }}
+            />
+          )}
+
+          {activeNav === 'super-admin' && currentUser.isSuperUser && (
+            <SuperUserConsole
+              users={users}
+              darkMode={darkMode}
+              onResetPassword={handleAdminResetPassword}
             />
           )}
 
@@ -2507,9 +2973,26 @@ export default function App() {
 
           {activeNav === 'facilities-repayment' && (
             <iframe
-              title="Facilities & Repayment Details"
-              src="/facilities-repayment/index.html"
+              title="Facilities & Repayments"
+              src={`/facilities-repayment/index.html?actor=${encodeURIComponent(currentUser.id)}&mode=${canManageFacilities1414(currentUser) ? 'edit' : 'view'}`}
               className="block h-[calc(100vh-6rem)] min-h-[650px] w-full rounded-2xl border-0 bg-white"
+            />
+          )}
+
+          {activeNav === 'finance-gps' && (
+            <FinanceGpsModule
+              activities={financeGpsActivities}
+              onActivitiesChange={setFinanceGpsActivities}
+              managerNotes={financeGpsManagerNotes}
+              onManagerNotesChange={setFinanceGpsManagerNotes}
+            />
+          )}
+
+          {activeNav === 'collectionpulse' && (
+            <CollectionPulseModule
+              currentUserId={currentUser.id}
+              activeReport={collectionPulseReport}
+              onReportChange={setCollectionPulseReport}
             />
           )}
         </main>
@@ -2551,7 +3034,12 @@ export default function App() {
                 <select
                   value={activeChatChannel.startsWith('dm-') ? activeChatChannel : ''}
                   onChange={e => {
-                    if (e.target.value) setActiveChatChannel(e.target.value);
+                    if (e.target.value) {
+                      setActiveChatChannel(e.target.value);
+                      setReadChatChannels(previous => previous.includes(e.target.value)
+                        ? previous
+                        : [...previous, e.target.value]);
+                    }
                   }}
                   className="flex-1 px-2 py-1 rounded-xl border text-[10px] font-bold bg-transparent"
                 >
@@ -2561,7 +3049,7 @@ export default function App() {
                   {users
                     .filter(u => u.id !== currentUser.id)
                     .map(u => {
-                      const dmId = `dm-${[currentUser.id, u.id].sort().join('-')}`;
+                      const dmId = getDirectConversationId(currentUser.id, u.id);
                       return (
                         <option key={u.id} value={dmId} className="text-slate-900">
                           {u.name} ({u.roleTitle})
@@ -2571,6 +3059,11 @@ export default function App() {
                 </select>
               </div>
             </div>
+            {activeDirectColleague?.onLeave && (
+              <div className="mx-2 mb-2 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-[10px] font-semibold text-blue-800 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-200">
+                This colleague is on leave; replies may be delayed.
+              </div>
+            )}
             <div className="h-56 overflow-y-auto p-3 space-y-2 text-xs">
               {chatMessages
                 .filter(m => m.channelId === activeChatChannel)
@@ -2598,11 +3091,22 @@ export default function App() {
         ) : (
           <button
             onClick={() => setShowChatWidget(true)}
-            title="Open FLi Instant Messenger"
+            title={totalUnreadCount > 0
+              ? `Open FLi Instant Messenger (${totalUnreadCount} unread)`
+              : 'Open FLi Instant Messenger'}
+            aria-label={totalUnreadCount > 0
+              ? `Open FLi Instant Messenger, ${totalUnreadCount} unread messages`
+              : 'Open FLi Instant Messenger'}
             className="p-3.5 rounded-2xl bg-[#0D2B5B] text-amber-300 border-2 border-amber-400 shadow-xl hover:scale-105 transition flex items-center justify-center relative"
           >
             <MessageSquare className="w-6 h-6" />
-            <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-emerald-500 border-2 border-white" />
+            {totalUnreadCount > 0 ? (
+              <span className="absolute -top-2 -right-2 min-w-5 h-5 rounded-full bg-rose-600 px-1 text-[9px] font-black text-white border-2 border-white flex items-center justify-center">
+                {totalUnreadCount > 99 ? '99+' : totalUnreadCount}
+              </span>
+            ) : (
+              <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-emerald-500 border-2 border-white" />
+            )}
           </button>
         )}
       </div>
@@ -2645,48 +3149,60 @@ export default function App() {
 // 3. CURVED SLIDING SPLIT-PANEL LOGIN & ACTIVATION SCREEN
 // ============================================================================
 
-function LoginScreen({ users, onLogin, onActivateUser }) {
-  const [isRegisterMode, setIsRegisterMode] = useState(false);
-  const [showDemoList, setShowDemoList] = useState(false);
-  const [identifier, setIdentifier] = useState('rangika');
-  const [pin, setPin] = useState('1234');
+function LoginScreen({
+  authReady,
+  authError,
+  forcedUserId,
+  onLogin,
+  onAuthenticated,
+  onChangePassword
+}) {
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [passwordChangeUserId, setPasswordChangeUserId] = useState(null);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [passwordBusy, setPasswordBusy] = useState(false);
+  const passwordUserId = forcedUserId || passwordChangeUserId;
 
-  const [actEmpId, setActEmpId] = useState('dinithi');
-  const [actPhone, setActPhone] = useState('');
-  const [actNewPin, setActNewPin] = useState('1234');
-
-  const handleSignIn = (e) => {
-    e.preventDefault();
-    const q = identifier.trim().toLowerCase();
-    const found = users.find(
-      u =>
-        u.id.toLowerCase() === q ||
-        u.empCode.toLowerCase() === q ||
-        u.email.toLowerCase() === q ||
-        u.name.toLowerCase().includes(q)
-    );
-    if (!found) {
-      setError('Staff ID or Email not found. Try e.g. rangika, shani, dinithi, kanishka.');
-      return;
-    }
-    if (found.pin !== pin.trim()) {
-      setError('Invalid Security PIN (default demo PIN is 1234).');
-      return;
-    }
+  const handleSignIn = async event => {
+    event.preventDefault();
     setError('');
-    onLogin(found.id);
+    setBusy(true);
+    try {
+      const result = await onLogin(identifier, password);
+      if (result.mustChangePassword) {
+        setPasswordChangeUserId(result.userId);
+        setCurrentPassword(password);
+      } else {
+        await onAuthenticated(result.userId);
+      }
+    } catch (loginError) {
+      setError(loginError.message || 'Unable to sign in.');
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const handleActivate = (e) => {
-    e.preventDefault();
-    const found = users.find(u => u.id === actEmpId);
-    if (!found) return;
-    onActivateUser({ ...found, pin: actNewPin.trim() || '1234', phone: actPhone.trim() || found.phone });
-    setIdentifier(found.id);
-    setPin(actNewPin.trim() || '1234');
-    setIsRegisterMode(false);
+  const handlePasswordChange = async event => {
+    event.preventDefault();
     setError('');
+    if (newPassword !== confirmPassword) {
+      setError('New password and confirmation do not match.');
+      return;
+    }
+    setPasswordBusy(true);
+    try {
+      await onChangePassword(currentPassword, newPassword);
+      await onAuthenticated(passwordUserId);
+    } catch (changeError) {
+      setError(changeError.message || 'Could not change your password.');
+    } finally {
+      setPasswordBusy(false);
+    }
   };
 
   return (
@@ -2695,8 +3211,12 @@ function LoginScreen({ users, onLogin, onActivateUser }) {
         {/* Left Form Panel */}
         <div className="p-8 sm:p-10 flex flex-col justify-center">
           <div className="flex items-center gap-3 mb-6">
-            <div className="w-11 h-11 rounded-2xl bg-white border-2 border-[#0D2B5B] text-[#0D2B5B] font-black text-lg flex items-center justify-center shadow-sm">
-              FLi
+            <div className="w-11 h-11 rounded-2xl bg-[#153682] border-2 border-amber-400 flex items-center justify-center shadow-sm overflow-hidden">
+              <img
+                src="/fli-logo.png"
+                alt=""
+                className="w-full h-full object-contain"
+              />
             </div>
             <div>
               <h1 className="font-black text-xl text-[#0D2B5B] tracking-tight">FLi Pinnacle</h1>
@@ -2706,18 +3226,78 @@ function LoginScreen({ users, onLogin, onActivateUser }) {
             </div>
           </div>
 
-          {!isRegisterMode ? (
+          {passwordUserId ? (
+            <form onSubmit={handlePasswordChange} className="space-y-4">
+              <div>
+                <h2 className="text-2xl font-black text-slate-900">Change your password</h2>
+                <p className="text-xs text-slate-500 mt-1">
+                  {forcedUserId
+                    ? 'A password change is required before you can continue.'
+                    : `Signed in as ${passwordUserId}.`}
+                </p>
+              </div>
+              {error && (
+                <div role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">
+                  {error}
+                </div>
+              )}
+              <label className="block text-xs font-extrabold text-slate-700">
+                Current password
+                <input
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                  value={currentPassword}
+                  onChange={event => setCurrentPassword(event.target.value)}
+                  className="mt-1 w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-sm text-slate-900"
+                />
+              </label>
+              <label className="block text-xs font-extrabold text-slate-700">
+                New password
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={8}
+                  maxLength={128}
+                  required
+                  value={newPassword}
+                  onChange={event => setNewPassword(event.target.value)}
+                  className="mt-1 w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-sm text-slate-900"
+                />
+              </label>
+              <label className="block text-xs font-extrabold text-slate-700">
+                Confirm new password
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={8}
+                  maxLength={128}
+                  required
+                  value={confirmPassword}
+                  onChange={event => setConfirmPassword(event.target.value)}
+                  className="mt-1 w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-sm text-slate-900"
+                />
+              </label>
+              <button
+                type="submit"
+                disabled={passwordBusy}
+                className="w-full py-3.5 rounded-2xl bg-amber-400 text-[#0D2B5B] font-black text-sm disabled:opacity-60"
+              >
+                {passwordBusy ? 'Updating password…' : 'Save new password & Continue'}
+              </button>
+            </form>
+          ) : (
             <form onSubmit={handleSignIn} className="space-y-4">
               <div>
                 <h2 className="text-2xl font-black text-slate-900">Sign In</h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  First login of the day automatically records your Duty-In attendance.
+                  Sign in with your employee ID or corporate email and password.
                 </p>
               </div>
 
-              {error && (
+              {(error || authError) && (
                 <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">
-                  {error}
+                  {error || authError}
                 </div>
               )}
 
@@ -2729,102 +3309,32 @@ function LoginScreen({ users, onLogin, onActivateUser }) {
                   type="text"
                   value={identifier}
                   onChange={e => setIdentifier(e.target.value)}
-                  placeholder="e.g. rangika, shani, dinithi"
+                  autoComplete="username"
+                  required
+                  placeholder="Employee ID or corporate email"
                   className="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-sm font-bold text-slate-900 focus:outline-none focus:border-[#0D2B5B]"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-extrabold text-slate-700 mb-1">Security PIN</label>
+                <label className="block text-xs font-extrabold text-slate-700 mb-1">Password</label>
                 <input
                   type="password"
-                  value={pin}
-                  onChange={e => setPin(e.target.value)}
-                  placeholder="••••"
+                  value={password}
+                  onChange={e => setPassword(e.target.value)}
+                  autoComplete="current-password"
+                  required
+                  placeholder="Enter your password"
                   className="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-sm font-bold text-slate-900 focus:outline-none focus:border-[#0D2B5B]"
                 />
               </div>
 
               <button
                 type="submit"
+                disabled={busy || !authReady}
                 className="w-full py-3.5 rounded-2xl bg-[#0D2B5B] text-amber-300 font-black text-sm hover:bg-blue-900 transition shadow-md"
               >
-                Sign In &amp; Record Duty In
-              </button>
-
-              {/* Collapsible Demo Staff Directory Helper */}
-              <div className="pt-1">
-                <button
-                  type="button"
-                  onClick={() => setShowDemoList(!showDemoList)}
-                  className="text-[11px] font-extrabold text-[#0D2B5B] hover:underline flex items-center gap-1"
-                >
-                  <span>{showDemoList ? 'Hide' : 'Show'} Demo Staff Directory (PIN: 1234)</span>
-                  <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showDemoList ? 'rotate-180' : ''}`} />
-                </button>
-                {showDemoList && (
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {users.map(u => (
-                      <button
-                        key={u.id}
-                        type="button"
-                        onClick={() => {
-                          setIdentifier(u.id);
-                          setPin('1234');
-                        }}
-                        className="px-2.5 py-1 rounded-lg bg-blue-50 text-[#0D2B5B] border border-blue-200 text-[10px] font-extrabold capitalize hover:bg-amber-400 transition"
-                      >
-                        {u.id} ({u.brainColor})
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </form>
-          ) : (
-            <form onSubmit={handleActivate} className="space-y-4">
-              <div>
-                <h2 className="text-2xl font-black text-slate-900">Activate / Reset PIN</h2>
-                <p className="text-xs text-slate-500 mt-0.5">Update your contact number &amp; personal login PIN.</p>
-              </div>
-              <div>
-                <label className="block text-xs font-extrabold text-slate-700 mb-1">Select Staff Profile</label>
-                <select
-                  value={actEmpId}
-                  onChange={e => setActEmpId(e.target.value)}
-                  className="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-sm font-bold text-slate-900"
-                >
-                  {users.map(u => (
-                    <option key={u.id} value={u.id}>
-                      {u.name} ({u.empCode})
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-extrabold text-slate-700 mb-1">Mobile Number</label>
-                <input
-                  type="text"
-                  value={actPhone}
-                  onChange={e => setActPhone(e.target.value)}
-                  placeholder="070-XXXXXXX"
-                  className="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-sm font-bold text-slate-900"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-extrabold text-slate-700 mb-1">New Security PIN</label>
-                <input
-                  type="password"
-                  value={actNewPin}
-                  onChange={e => setActNewPin(e.target.value)}
-                  className="w-full px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-sm font-bold text-slate-900"
-                />
-              </div>
-              <button
-                type="submit"
-                className="w-full py-3.5 rounded-2xl bg-amber-400 text-[#0D2B5B] font-black text-sm hover:bg-amber-300 transition shadow-md"
-              >
-                Save &amp; Return to Login
+                {!authReady ? 'Connecting to server…' : busy ? 'Signing in…' : 'Sign In'}
               </button>
             </form>
           )}
@@ -2832,24 +3342,21 @@ function LoginScreen({ users, onLogin, onActivateUser }) {
 
         {/* Right Curved Royal Blue & Gold Welcome Panel */}
         <div className="bg-gradient-to-br from-[#0D2B5B] via-[#153E82] to-[#0A2249] text-white p-10 flex flex-col items-center justify-center text-center md:rounded-l-[110px] border-l-4 border-amber-400">
-          <div className="w-16 h-16 rounded-3xl bg-white text-[#0D2B5B] border-2 border-amber-400 font-black text-2xl flex items-center justify-center shadow-xl mb-5">
-            FLi
+          <div className="w-16 h-16 rounded-3xl bg-[#153682] border-2 border-amber-400 flex items-center justify-center shadow-xl mb-5 overflow-hidden">
+            <img
+              src="/fli-logo.png"
+              alt=""
+              className="w-full h-full object-contain"
+            />
           </div>
           <h2 className="text-3xl font-black tracking-tight mb-2">
-            {isRegisterMode ? 'Welcome Back!' : 'Hello, Team FLi!'}
+            {passwordUserId ? 'Secure Your Account' : 'Hello, Team FLi!'}
           </h2>
           <p className="text-xs text-blue-100 max-w-xs leading-relaxed mb-6">
-            {isRegisterMode
-              ? 'Already activated your FLi Pinnacle finance account? Sign in with your corporate ID and PIN.'
-              : 'Need to set a new PIN or verify your Future Life Investments Limited staff profile? Activate your credentials here.'}
+            {passwordUserId
+              ? 'Your password is protected on the application server. Choose a password with at least 8 characters.'
+              : 'Your first sign-in uses a temporary password supplied by your administrator. You will be asked to change it before continuing.'}
           </p>
-          <button
-            type="button"
-            onClick={() => setIsRegisterMode(!isRegisterMode)}
-            className="px-8 py-3 rounded-2xl border-2 border-amber-400 text-amber-300 font-black text-xs uppercase tracking-wider hover:bg-amber-400 hover:text-[#0D2B5B] transition"
-          >
-            {isRegisterMode ? 'Sign In' : 'Activate / Reset PIN'}
-          </button>
         </div>
       </div>
     </div>
@@ -2966,7 +3473,11 @@ function BentoDashboardHub({
   quickLinks,
   onAddQuickLink,
   tasks,
+  financeGpsActivities,
+  collectionPulseReport,
   bankRecs,
+  chatMessages,
+  readChannels,
   pettyCashJob,
   allocatedEntries,
   dinithiSlipsAcked,
@@ -2979,6 +3490,7 @@ function BentoDashboardHub({
   onAddWaterGlass,
   onNavigate,
   onOpenDirectChat,
+  onAssignTask,
   showToast,
   widgetPreferences,
   onWidgetPreferencesChange
@@ -3018,6 +3530,7 @@ function BentoDashboardHub({
 
   const entriesAckedCount = allocatedEntries.filter(e => e.acknowledged).length;
   const privatePettyCash = canViewPettyCash(currentUser) ? pettyCashJob : null;
+  const widgetOrder = id => widgetPreferences.order.indexOf(id);
 
   const downloadPettyCashPdf = () => {
     if (!privatePettyCash) {
@@ -3059,8 +3572,8 @@ function BentoDashboardHub({
   };
 
   return (
-    <div className="space-y-5">
-      <div className={`p-3 rounded-2xl border ${cardSurface}`}>
+    <div className="flex flex-col gap-5">
+      <div className={`p-3 rounded-2xl border ${cardSurface}`} style={{ order: -1 }}>
         <div className="flex items-center justify-between gap-3">
           <div>
             <div className="text-xs font-black text-[#0D2B5B] dark:text-amber-300">Custom Dashboard</div>
@@ -3080,6 +3593,10 @@ function BentoDashboardHub({
             {widgetPreferences.order.map((id, index) => {
               const labels = {
                 'quick-links': 'Corporate Portals',
+                'wifi-drop': 'Office Wi-Fi Speed File Drop',
+                'staff-directory': 'Bubble Staff Directory',
+                'finance-gps-summary': 'Priority-Wise Progress & Activity Status Breakdown',
+                'collectionpulse-summary': 'CollectionPulse Analytics Summary',
                 greeting: 'Greeting & Quote',
                 'morning-readiness': 'Morning Readiness',
                 recognition: 'Recognition',
@@ -3138,7 +3655,7 @@ function BentoDashboardHub({
       </div>
       {/* 1. Quick Access Corporate Portals Bar */}
       {!widgetPreferences.visible.includes('quick-links') ? null : (
-      <div className={`p-4 rounded-3xl border ${cardSurface}`}>
+      <div className={`p-4 rounded-3xl border ${cardSurface}`} style={{ order: widgetOrder('quick-links') }}>
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-[#0D2B5B] dark:text-amber-300">
             <Globe className="w-4 h-4 text-amber-500" />
@@ -3218,9 +3735,61 @@ function BentoDashboardHub({
       </div>
       )}
 
+      {widgetPreferences.visible.includes('wifi-drop') && (
+        <section className={`mx-auto w-full max-w-2xl rounded-2xl border p-3 ${cardSurface}`} style={{ order: widgetOrder('wifi-drop') }} aria-label="Office Wi-Fi Speed File Drop">
+          <div className="mb-2 flex items-center gap-2">
+            <Wifi className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+            <div>
+              <h2 className="text-xs font-black text-[#0D2B5B] dark:text-amber-300">Office Wi-Fi Speed File Drop</h2>
+              <p className="text-[10px] text-slate-600 dark:text-slate-300">Quick file sharing on the office network.</p>
+            </div>
+          </div>
+          <WifiQuickDropForm
+            darkMode={darkMode}
+            compact
+            showToast={showToast}
+          />
+        </section>
+      )}
+
+      {widgetPreferences.visible.includes('staff-directory') && (
+        <BubbleStaffDirectory
+          compact
+          allowGroupActions={false}
+          widgetOrder={widgetOrder('staff-directory')}
+          currentUser={currentUser}
+          users={users}
+          tasks={tasks}
+          chatMessages={chatMessages}
+          readChannels={readChannels}
+          darkMode={darkMode}
+          onNavigate={onNavigate}
+          onOpenDirectChat={onOpenDirectChat}
+          onAssignTask={onAssignTask}
+        />
+      )}
+
+      {widgetPreferences.visible.includes('finance-gps-summary') && (
+        <PriorityProgressWidget
+          activities={financeGpsActivities}
+          cardSurface={cardSurface}
+          widgetOrder={widgetOrder('finance-gps-summary')}
+          onNavigate={onNavigate}
+        />
+      )}
+
+      {widgetPreferences.visible.includes('collectionpulse-summary') && (
+        <CollectionPulseSummaryWidget
+          report={collectionPulseReport}
+          cardSurface={cardSurface}
+          widgetOrder={widgetOrder('collectionpulse-summary')}
+          onNavigate={onNavigate}
+        />
+      )}
+
       {/* 2. Hero Greeting & Inspirational Quote Banner */}
       {widgetPreferences.visible.includes('greeting') && (
-      <div className="p-6 rounded-3xl bg-gradient-to-r from-[#0D2B5B] via-[#153E82] to-[#0A2249] text-white shadow-md border-b-4 border-amber-400 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+      <div className="p-6 rounded-3xl bg-gradient-to-r from-[#0D2B5B] via-[#153E82] to-[#0A2249] text-white shadow-md border-b-4 border-amber-400 flex flex-col lg:flex-row lg:items-center justify-between gap-5" style={{ order: widgetOrder('greeting') }}>
         <div className="space-y-2 max-w-2xl">
           <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-amber-300">
             <span>
@@ -3258,7 +3827,7 @@ function BentoDashboardHub({
 
       {/* 3. Morning Readiness & Cut-Off Strip (Dinithi -> Shani -> Daily Entries Chain) */}
       {widgetPreferences.visible.includes('morning-readiness') && canViewMorningReadiness(currentUser) && (
-      <div className={`p-4 rounded-3xl border ${cardSurface} flex flex-wrap items-center justify-between gap-3`}>
+      <div className={`p-4 rounded-3xl border ${cardSurface} flex flex-wrap items-center justify-between gap-3`} style={{ order: widgetOrder('morning-readiness') }}>
         <div className="flex items-center gap-2 text-xs font-black text-[#0D2B5B] dark:text-amber-300">
           <Clock className="w-4 h-4 text-amber-500" />
           <span>Morning Readiness Chain (08:30 AM – 10:30 AM Cut-Off):</span>
@@ -3294,7 +3863,7 @@ function BentoDashboardHub({
 
       {/* 4. Recognition & Efficiency Row (Our Pledge Leader + Most Efficient Employee Today + Hydration) */}
       {widgetPreferences.visible.includes('petty-cash') && privatePettyCash && (
-        <div className={`p-5 rounded-3xl border ${cardSurface}`}>
+        <div className={`p-5 rounded-3xl border ${cardSurface}`} style={{ order: widgetOrder('petty-cash') }}>
           <div className="flex items-center justify-between gap-3 mb-3">
             <div>
               <div className="text-xs font-black uppercase text-[#0D2B5B] dark:text-amber-300">Private Petty Cash</div>
@@ -3331,7 +3900,7 @@ function BentoDashboardHub({
         </div>
       )}
       {widgetPreferences.visible.includes('recognition') && (
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-5" style={{ order: widgetOrder('recognition') }}>
         {/* Department Top Performer (Our Pledge) */}
         <div className={`p-5 rounded-3xl border-2 border-amber-300 ${cardSurface} flex flex-col justify-between`}>
           <div className="flex items-center justify-between mb-3">
@@ -3411,20 +3980,17 @@ function BentoDashboardHub({
               Based on your profile weight ({weightKg} kg), aim for <strong>{targetGlasses} glasses</strong> (250ml each) and take a 5-min posture break every 90 mins.
             </p>
             {!hydrationReminderDismissed && (
-              <div className="mt-3 flex items-center gap-2 rounded-2xl border border-sky-100 bg-[#F0F7FB] dark:bg-slate-900 p-2.5">
-                <WalkingReminderCharacter className="h-14 w-12 shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-[11px] font-semibold leading-relaxed text-slate-700 dark:text-slate-200">
-                    Take a short walk with me, then drink a glass of water.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setHydrationReminderDismissed(true)}
-                    className="min-h-8 mt-1 px-2.5 rounded-lg border border-blue-200 dark:border-slate-600 bg-white dark:bg-slate-800 text-[11px] font-extrabold text-blue-800 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-slate-700 transition"
-                  >
-                    Remind me later
-                  </button>
-                </div>
+              <div className="mt-3 rounded-2xl border border-sky-100 bg-[#F0F7FB] p-2.5 dark:bg-slate-900">
+                <p className="text-[11px] font-semibold leading-relaxed text-slate-700 dark:text-slate-200">
+                  Take a short walk with me, then drink a glass of water.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setHydrationReminderDismissed(true)}
+                  className="min-h-8 mt-1 px-2.5 rounded-lg border border-blue-200 dark:border-slate-600 bg-white dark:bg-slate-800 text-[11px] font-extrabold text-blue-800 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-slate-700 transition"
+                >
+                  Remind me later
+                </button>
               </div>
             )}
           </div>
@@ -3450,7 +4016,7 @@ function BentoDashboardHub({
 
       {/* 5. Interactive Monthly Calendar (Everyone vs Staff) + Team Directory */}
       {widgetPreferences.visible.includes('calendar') && (
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5" style={{ order: widgetOrder('calendar') }}>
         <div className={`lg:col-span-7 p-5 rounded-3xl border ${cardSurface} space-y-4`}>
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 font-black text-sm text-[#0D2B5B] dark:text-amber-300">
@@ -3590,9 +4156,11 @@ function BentoDashboardHub({
                 }`}
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-8 h-8 rounded-xl bg-[#0D2B5B] text-amber-300 font-black text-xs flex items-center justify-center shrink-0">
-                    {u.name.charAt(0)}
-                  </div>
+                  <EmployeeAvatar
+                    user={u}
+                    alt=""
+                    className="h-8 w-8 shrink-0 rounded-xl object-cover"
+                  />
                   <div className="min-w-0">
                     <div className="text-xs font-extrabold truncate">
                       {u.name} {u.onLeave && <span className="text-rose-500">(On Leave)</span>}
@@ -3612,6 +4180,16 @@ function BentoDashboardHub({
           </div>
         </div>
       </div>
+      )}
+      {widgetPreferences.visible.includes('recognition') && !hydrationReminderDismissed && (
+        <div className="hydration-screen-track" aria-hidden="true">
+          <div className="hydration-screen-walker">
+            <span className="hydration-screen-reminder-bubble border border-sky-200 bg-[#F0F7FB] text-[#34445A] shadow-md dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+              Take a short walk, then drink some water!
+            </span>
+            <WalkingReminderCharacter className="h-20 w-16 shrink-0" />
+          </div>
+        </div>
       )}
     </div>
   );
@@ -5763,12 +6341,19 @@ function ReportsAnalyticsPortal({ currentUser, users, tasks, bankRecs, allocated
 // 12. EMPLOYEE PROFILE, HEALTH, AUTO TENURE & CV (View Mode + Edit Mode)
 // ============================================================================
 
-function EmployeeProfileSettings({ currentUser, users, darkMode, onSubmitProfileUpdate }) {
+function EmployeeProfileSettings({ currentUser, users, darkMode, onChangePassword, onSubmitProfileUpdate }) {
   const [isEditing, setIsEditing] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [passwordError, setPasswordError] = useState('');
+  const [passwordNotice, setPasswordNotice] = useState('');
+  const [passwordBusy, setPasswordBusy] = useState(false);
   const [name, setName] = useState(currentUser.name);
   const [phone, setPhone] = useState(currentUser.phone);
   const [bio, setBio] = useState(currentUser.bio);
   const [photoUrl, setPhotoUrl] = useState(currentUser.photoUrl || '');
+  const [gender, setGender] = useState(currentUser.gender || 'unspecified');
   const [heightCm, setHeightCm] = useState(currentUser.health?.heightCm || 165);
   const [weightKg, setWeightKg] = useState(currentUser.health?.weightKg || 60);
   const [bloodGroup, setBloodGroup] = useState(currentUser.health?.bloodGroup || 'O+');
@@ -5797,12 +6382,38 @@ function EmployeeProfileSettings({ currentUser, users, darkMode, onSubmitProfile
     reader.readAsDataURL(file);
   };
 
+  const handlePasswordSubmit = async event => {
+    event.preventDefault();
+    setPasswordError('');
+    setPasswordNotice('');
+    if (newPassword !== confirmPassword) {
+      setPasswordError('New password and confirmation do not match.');
+      return;
+    }
+    setPasswordBusy(true);
+    try {
+      await onChangePassword(currentPassword, newPassword);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setPasswordNotice('Your password has been changed.');
+    } catch (error) {
+      setPasswordError(error.message || 'Could not change your password.');
+    } finally {
+      setPasswordBusy(false);
+    }
+  };
+
   return (
     <div className="space-y-5">
       <div className={`p-6 rounded-3xl border ${cardSurface} flex flex-wrap items-center justify-between gap-4`}>
         <div className="flex items-center gap-4">
           <div className="w-16 h-16 rounded-2xl bg-[#0D2B5B] text-amber-300 border-2 border-amber-400 font-black text-2xl flex items-center justify-center overflow-hidden">
-            {photoUrl ? <img src={photoUrl} alt={name} className="w-full h-full object-cover" /> : name.charAt(0)}
+            <EmployeeAvatar
+              user={{ ...currentUser, photoUrl, gender }}
+              alt={name}
+              className="h-full w-full object-cover"
+            />
           </div>
           <div>
             <div className="flex items-center gap-2">
@@ -5818,13 +6429,15 @@ function EmployeeProfileSettings({ currentUser, users, darkMode, onSubmitProfile
           </div>
         </div>
 
-        <button
-          onClick={() => setIsEditing(!isEditing)}
-          className="px-4 py-2 rounded-2xl bg-[#0D2B5B] text-amber-300 font-black text-xs flex items-center gap-1.5"
-        >
-          <Edit3 className="w-3.5 h-3.5" />
-          <span>{isEditing ? 'Switch to View Mode' : 'Edit Profile & Health'}</span>
-        </button>
+        {!currentUser.isSuperUser && (
+          <button
+            onClick={() => setIsEditing(!isEditing)}
+            className="px-4 py-2 rounded-2xl bg-[#0D2B5B] text-amber-300 font-black text-xs flex items-center gap-1.5"
+          >
+            <Edit3 className="w-3.5 h-3.5" />
+            <span>{isEditing ? 'Switch to View Mode' : 'Edit Profile & Health'}</span>
+          </button>
+        )}
       </div>
 
       {!isEditing ? (
@@ -5864,7 +6477,7 @@ function EmployeeProfileSettings({ currentUser, users, darkMode, onSubmitProfile
             Modify Profile, Health Status, Experience &amp; Qualifications (Submitted to {superior?.name || 'HOD'} for Approval)
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
             <div>
               <label className="font-bold block mb-1">Display Name</label>
               <input value={name} onChange={e => setName(e.target.value)} className="w-full px-3 py-2 rounded-xl border font-bold bg-transparent" />
@@ -5874,8 +6487,23 @@ function EmployeeProfileSettings({ currentUser, users, darkMode, onSubmitProfile
               <input value={phone} onChange={e => setPhone(e.target.value)} className="w-full px-3 py-2 rounded-xl border font-bold bg-transparent" />
             </div>
             <div>
+              <label htmlFor="profile-avatar-gender" className="font-bold block mb-1">Gender for default avatar</label>
+              <select
+                id="profile-avatar-gender"
+                value={gender}
+                onChange={e => setGender(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border font-bold bg-transparent"
+              >
+                <option value="unspecified">Not specified — neutral avatar</option>
+                <option value="female">Female avatar</option>
+                <option value="male">Male avatar</option>
+                <option value="prefer-not-to-say">Prefer not to say — neutral avatar</option>
+              </select>
+            </div>
+            <div>
               <label className="font-bold block mb-1">Profile Photo</label>
               <input type="file" accept="image/jpeg,image/png,image/webp" onChange={handlePhotoUpload} className="w-full text-xs" />
+              <p className="mt-1 text-[10px] opacity-70">Uploaded photo overrides the default illustration.</p>
             </div>
           </div>
           <div>
@@ -5926,6 +6554,7 @@ function EmployeeProfileSettings({ currentUser, users, darkMode, onSubmitProfile
                 phone,
                 bio,
                 photoUrl,
+                gender,
                 health: { heightCm, weightKg, bloodGroup, notes: healthNotes },
                 experiences: updatedExp,
                 qualifications: updatedQual
@@ -5938,6 +6567,61 @@ function EmployeeProfileSettings({ currentUser, users, darkMode, onSubmitProfile
           </button>
         </div>
       )}
+
+      <form onSubmit={handlePasswordSubmit} className={`p-5 rounded-3xl border ${cardSurface} space-y-3`}>
+        <div>
+          <h3 className="font-black text-sm text-[#0D2B5B] dark:text-amber-300">Change Password</h3>
+          <p className="mt-1 text-[11px] opacity-70">Use at least 8 characters. Your password is stored as a secure hash on the application server.</p>
+        </div>
+        {passwordError && <p role="alert" className="text-xs font-bold text-rose-600 dark:text-rose-300">{passwordError}</p>}
+        {passwordNotice && <p role="status" className="text-xs font-bold text-emerald-700 dark:text-emerald-300">{passwordNotice}</p>}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <label className="text-xs font-bold">
+            Current password
+            <input
+              type="password"
+              autoComplete="current-password"
+              required
+              value={currentPassword}
+              onChange={event => setCurrentPassword(event.target.value)}
+              className="mt-1 w-full px-3 py-2 rounded-xl border bg-transparent"
+            />
+          </label>
+          <label className="text-xs font-bold">
+            New password
+            <input
+              type="password"
+              autoComplete="new-password"
+              minLength={8}
+              maxLength={128}
+              required
+              value={newPassword}
+              onChange={event => setNewPassword(event.target.value)}
+              className="mt-1 w-full px-3 py-2 rounded-xl border bg-transparent"
+            />
+          </label>
+          <label className="text-xs font-bold">
+            Confirm new password
+            <input
+              type="password"
+              autoComplete="new-password"
+              minLength={8}
+              maxLength={128}
+              required
+              value={confirmPassword}
+              onChange={event => setConfirmPassword(event.target.value)}
+              className="mt-1 w-full px-3 py-2 rounded-xl border bg-transparent"
+            />
+          </label>
+        </div>
+        <button
+          type="submit"
+          disabled={passwordBusy}
+          className="px-5 py-2.5 rounded-2xl bg-[#0D2B5B] text-amber-300 font-black text-xs disabled:opacity-60"
+        >
+          {passwordBusy ? 'Updating…' : 'Update Password'}
+        </button>
+      </form>
     </div>
   );
 }
@@ -6437,85 +7121,302 @@ function PersonalNotepadPortal({ currentUser, notes, darkMode, onUpdateNotes }) 
   );
 }
 
-function WifiQuickDropForm({ users, currentUser, wifiFiles, onUpload }) {
+function WifiQuickDropForm({ darkMode, compact = false, showToast }) {
+  const [serverState, setServerState] = useState('checking');
+  const [accessCode, setAccessCode] = useState(() => sessionStorage.getItem('officeFileDropCode') || '');
+  const [codeInput, setCodeInput] = useState('');
+  const [files, setFiles] = useState([]);
   const [category, setCategory] = useState('Cashflow');
   const [customCategory, setCustomCategory] = useState('');
-  const [visibility, setVisibility] = useState('everyone');
-  const [targetUserId, setTargetUserId] = useState(users.find(u => u.id !== currentUser.id)?.id || '');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const borderColor = darkMode ? 'border-slate-700' : 'border-slate-200';
+  const inputStyle = `px-2.5 py-2 rounded-xl border ${borderColor} font-bold bg-transparent text-xs`;
 
-  const visibleFiles = wifiFiles.filter(
-    f => f.visibility === 'everyone' || f.targetUserId === currentUser.id || f.uploadedById === currentUser.id
-  );
+  useEffect(() => {
+    let active = true;
+    const checkConnection = async () => {
+      try {
+        const response = await fetch('/api/file-drop/status');
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || 'The office file-drop service is unavailable.');
+        if (active) setServerState('online');
+      } catch {
+        if (active) setServerState('offline');
+      }
+    };
+    checkConnection();
+    const timer = window.setInterval(checkConnection, 15000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!accessCode) return undefined;
+
+    let active = true;
+    const loadFiles = async () => {
+      try {
+        const response = await fetch('/api/file-drop/files', {
+          headers: { Authorization: `Bearer ${accessCode}` }
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || 'Could not load shared files.');
+        if (active) {
+          setFiles(result.files || []);
+          setError('');
+          setServerState('online');
+        }
+      } catch (loadError) {
+        if (!active) return;
+        if (loadError.message.includes('access code')) {
+          setAccessCode('');
+          setFiles([]);
+          sessionStorage.removeItem('officeFileDropCode');
+        }
+        setError(loadError.message || 'Could not connect to the office file-drop service.');
+      }
+    };
+    loadFiles();
+    const timer = window.setInterval(loadFiles, 10000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [accessCode, refreshKey]);
+
+  const parseResponse = async response => {
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.error || 'The file-drop request failed.');
+    return result;
+  };
+
+  const connect = async event => {
+    event.preventDefault();
+    const candidate = codeInput.trim().toUpperCase();
+    if (!candidate) {
+      setError('Enter the access code shown on the office host computer.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      const response = await fetch('/api/file-drop/files', {
+        headers: { Authorization: `Bearer ${candidate}` }
+      });
+      await parseResponse(response);
+      sessionStorage.setItem('officeFileDropCode', candidate);
+      setAccessCode(candidate);
+      setCodeInput('');
+    } catch (connectError) {
+      setError(connectError.message || 'Could not connect to the office file-drop service.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const uploadFile = async event => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || !accessCode) return;
+    const fileCategory = category === 'Other' && customCategory.trim()
+      ? customCategory.trim()
+      : category;
+    const params = new URLSearchParams({
+      name: file.name,
+      category: fileCategory
+    });
+    setBusy(true);
+    setError('');
+    try {
+      const response = await fetch(`/api/file-drop/files?${params}`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessCode}`,
+          'Content-Type': 'application/octet-stream'
+        },
+        body: file
+      });
+      await parseResponse(response);
+      setRefreshKey(value => value + 1);
+      showToast?.(`Shared ${file.name} over the office Wi-Fi.`);
+    } catch (uploadError) {
+      setError(uploadError.message || 'Could not upload this file.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const downloadFile = async file => {
+    setBusy(true);
+    setError('');
+    try {
+      const response = await fetch(`/api/file-drop/files/${encodeURIComponent(file.id)}/download`, {
+        headers: { Authorization: `Bearer ${accessCode}` }
+      });
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}));
+        throw new Error(result.error || 'Could not download this file.');
+      }
+      const url = URL.createObjectURL(await response.blob());
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = file.name;
+      anchor.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 30000);
+    } catch (downloadError) {
+      setError(downloadError.message || 'Could not download this file.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const deleteFile = async file => {
+    if (!window.confirm(`Remove "${file.name}" from the shared office drop?`)) return;
+    setBusy(true);
+    setError('');
+    try {
+      const response = await fetch(`/api/file-drop/files/${encodeURIComponent(file.id)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${accessCode}` }
+      });
+      await parseResponse(response);
+      setRefreshKey(value => value + 1);
+      showToast?.(`Removed ${file.name} from the office file drop.`);
+    } catch (deleteError) {
+      setError(deleteError.message || 'Could not remove this file.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const disconnect = () => {
+    sessionStorage.removeItem('officeFileDropCode');
+    setAccessCode('');
+    setFiles([]);
+    setError('');
+  };
+
+  const formatBytes = bytes => {
+    if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`;
+    return `${bytes} B`;
+  };
 
   return (
     <div className="space-y-2.5 text-xs">
-      <div className="grid grid-cols-2 gap-1.5">
-        <select value={category} onChange={e => setCategory(e.target.value)} className="px-2 py-1.5 rounded-xl border font-bold bg-transparent">
-          {['Cashflow', 'Bank Statement', 'Voucher Scan', 'Other'].map(c => (
-            <option key={c} value={c} className="text-slate-900">{c}</option>
-          ))}
-        </select>
-        <select value={visibility} onChange={e => setVisibility(e.target.value)} className="px-2 py-1.5 rounded-xl border font-bold bg-transparent">
-          <option value="everyone" className="text-slate-900">Visible: Everyone</option>
-          <option value="selected" className="text-slate-900">Selected Person Only</option>
-        </select>
-      </div>
-
-      {category === 'Other' && (
-        <input
-          placeholder="Custom file category..."
-          value={customCategory}
-          onChange={e => setCustomCategory(e.target.value)}
-          className="w-full px-2.5 py-1.5 rounded-xl border font-bold bg-transparent"
-        />
+      {serverState === 'checking' && (
+        <p className="text-slate-600 dark:text-slate-300">Checking the office file-drop connection…</p>
       )}
-
-      {visibility === 'selected' && (
-        <select
-          value={targetUserId}
-          onChange={e => setTargetUserId(e.target.value)}
-          className="w-full px-2.5 py-1.5 rounded-xl border font-bold bg-transparent"
-        >
-          {users
-            .filter(u => u.id !== currentUser.id)
-            .map(u => (
-              <option key={u.id} value={u.id} className="text-slate-900">
-                Recipient: {u.name}
-              </option>
-            ))}
-        </select>
+      {serverState === 'offline' && (
+        <div className={`p-3 rounded-xl border ${borderColor} text-slate-700 dark:text-slate-200`}>
+          <p className="font-bold">Office file-drop host is not connected.</p>
+          <p className="mt-1">
+            {compact
+              ? <>Start <code className="font-black">npm run lan</code> on an office host to enable sharing.</>
+              : <>Start <code className="font-black">npm run lan</code> on an office computer, then open this app from its LAN address. Vercel alone cannot host same-Wi-Fi sharing.</>}
+          </p>
+        </div>
       )}
-
-      <label className="block w-full py-2 rounded-xl bg-[#0D2B5B] text-amber-300 font-black text-center cursor-pointer">
-        + Drop File on Office LAN
-        <input
-          type="file"
-          className="hidden"
-          onChange={e => {
-            const file = e.target.files?.[0];
-            if (!file) return;
-            onUpload({
-              id: `wf-${Date.now()}`,
-              name: file.name,
-              size: `${Math.max(1, Math.round(file.size / 1024))} KB`,
-              category: category === 'Other' && customCategory.trim() ? customCategory.trim() : category,
-              visibility,
-              targetUserId: visibility === 'selected' ? targetUserId : '',
-              uploadedById: currentUser.id,
-              time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-            });
-          }}
-        />
-      </label>
-
-      <div className="max-h-36 overflow-y-auto space-y-1">
-        {visibleFiles.slice(0, 5).map(f => (
-          <div key={f.id} className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800 flex items-center justify-between">
-            <span className="truncate font-bold max-w-[175px]">{f.name}</span>
-            <span className="text-[10px] opacity-65">{f.category}</span>
+      {serverState === 'online' && !accessCode && (
+        <form onSubmit={connect} className="space-y-2">
+          <p className="text-slate-600 dark:text-slate-300">Enter the access code printed by the office host.</p>
+          <div className="flex gap-2">
+            <input
+              value={codeInput}
+              onChange={event => setCodeInput(event.target.value)}
+              className={`${inputStyle} min-w-0 flex-1 tracking-widest uppercase`}
+              placeholder="12-character code"
+              maxLength={12}
+              autoComplete="off"
+              aria-label="Office file-drop access code"
+            />
+            <button type="submit" disabled={busy} className="px-3 rounded-xl bg-[#153682] text-white font-black disabled:opacity-50">
+              Connect
+            </button>
           </div>
-        ))}
-      </div>
+        </form>
+      )}
+      {accessCode && serverState === 'online' && (
+        <>
+          <div className={`flex items-center justify-between gap-2 ${!compact ? 'flex-wrap' : ''}`}>
+            <p className="text-slate-600 dark:text-slate-300">
+              {compact ? 'Connected • Office access code' : 'Connected • shared with everyone using the office access code.'}
+            </p>
+            <button type="button" onClick={disconnect} className="shrink-0 font-bold text-blue-700 dark:text-blue-300 hover:underline">
+              Disconnect
+            </button>
+          </div>
+          <div className="grid grid-cols-2 gap-1.5">
+            <select value={category} onChange={event => setCategory(event.target.value)} className={inputStyle}>
+              {['Cashflow', 'Bank Statement', 'Voucher Scan', 'Other'].map(value => (
+                <option key={value} value={value} className="text-slate-900">{value}</option>
+              ))}
+            </select>
+            {category === 'Other' ? (
+              <input
+                value={customCategory}
+                onChange={event => setCustomCategory(event.target.value)}
+                className={inputStyle}
+                placeholder="File category"
+                maxLength={40}
+              />
+            ) : (
+              <label className="flex items-center justify-center rounded-xl bg-[#153682] px-2 py-2 text-center font-black text-white cursor-pointer hover:bg-[#20449a]">
+                + Share a file
+                <input type="file" className="sr-only" onChange={uploadFile} disabled={busy} />
+              </label>
+            )}
+          </div>
+          {category === 'Other' && (
+            <label className="block w-full rounded-xl bg-[#153682] px-2 py-2 text-center font-black text-white cursor-pointer hover:bg-[#20449a]">
+              + Share a file
+              <input type="file" className="sr-only" onChange={uploadFile} disabled={busy} />
+            </label>
+          )}
+          <div className={`${compact ? 'max-h-32' : 'max-h-52'} overflow-y-auto space-y-1.5`}>
+            {files.length === 0 && (
+              <p className="py-2 text-center text-slate-500 dark:text-slate-400">No files shared yet.</p>
+            )}
+            {files.map(file => (
+              <div key={file.id} className={`flex min-w-0 items-center gap-2 rounded-xl border ${borderColor} p-2`}>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-bold" title={file.name}>{file.name}</p>
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400">{file.category} • {formatBytes(file.bytes)}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => downloadFile(file)}
+                  disabled={busy}
+                  className="shrink-0 rounded-lg bg-blue-50 px-2 py-1.5 font-bold text-blue-800 hover:bg-blue-100 disabled:opacity-50 dark:bg-slate-700 dark:text-blue-200 dark:hover:bg-slate-600"
+                  aria-label={`Download ${file.name}`}
+                >
+                  Download
+                </button>
+                <button
+                  type="button"
+                  onClick={() => deleteFile(file)}
+                  disabled={busy}
+                  className="shrink-0 rounded-lg bg-rose-50 px-2 py-1.5 font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-50 dark:bg-rose-950 dark:text-rose-200 dark:hover:bg-rose-900"
+                  aria-label={`Remove ${file.name}`}
+                >
+                  Remove
+                </button>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+      {error && <p role="alert" className="rounded-lg bg-rose-50 p-2 font-bold text-rose-800 dark:bg-rose-950 dark:text-rose-200">{error}</p>}
+      {busy && <p className="text-slate-500 dark:text-slate-400">Processing file…</p>}
+      <p className="text-[10px] text-slate-500 dark:text-slate-400">
+        {compact
+          ? 'Access-code protected • Up to 250 MB per file.'
+          : 'Files are shared with anyone who has the access code on this trusted office network (up to 250 MB each).'}
+      </p>
     </div>
   );
 }

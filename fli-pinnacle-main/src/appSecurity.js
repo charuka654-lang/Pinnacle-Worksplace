@@ -324,7 +324,11 @@ export function canViewMorningReadiness(actor) {
 }
 
 export function canManageMonthEndItems(actor) {
-  return Boolean(actor && ['hansi', 'rangika'].includes(actor.id));
+  return Boolean(actor && (actor.isSuperUser || ['hansi', 'rangika'].includes(actor.id)));
+}
+
+export function canManageFacilities1414(actor) {
+  return Boolean(actor && (actor.isSuperUser || ['nayomi', 'mahasen', 'kanishka', 'hansi', 'rangika'].includes(actor.id)));
 }
 
 export function sanitizeMonthEndItems(items, fallback = []) {
@@ -370,15 +374,42 @@ export function sanitizeMonthEndItems(items, fallback = []) {
 export function sanitizeWidgetPreferences(actor, preferences) {
   const defaults = [
     'quick-links',
+    'wifi-drop',
+    'staff-directory',
+    'finance-gps-summary',
+    'collectionpulse-summary',
     'greeting',
     'morning-readiness',
     'recognition',
     'petty-cash',
     'calendar'
   ];
-  const allowed = preferences?.visible && Array.isArray(preferences.visible)
+  const hasSavedVisibility = Array.isArray(preferences?.visible);
+  const allowed = hasSavedVisibility
     ? preferences.visible.filter(id => defaults.includes(id))
     : defaults;
+  const preferenceVersion = Number(preferences?.version || 0);
+  if (
+    hasSavedVisibility &&
+    preferenceVersion < 1 &&
+    !allowed.includes('staff-directory')
+  ) {
+    allowed.push('staff-directory');
+  }
+  if (
+    hasSavedVisibility &&
+    preferenceVersion < 2 &&
+    !allowed.includes('finance-gps-summary')
+  ) {
+    allowed.push('finance-gps-summary');
+  }
+  if (
+    hasSavedVisibility &&
+    preferenceVersion < 3 &&
+    !allowed.includes('collectionpulse-summary')
+  ) {
+    allowed.push('collectionpulse-summary');
+  }
   const order = preferences?.order && Array.isArray(preferences.order)
     ? [...new Set(preferences.order.filter(id => defaults.includes(id)))]
     : defaults;
@@ -386,6 +417,7 @@ export function sanitizeWidgetPreferences(actor, preferences) {
   const completeOrder = [...order, ...defaults.filter(id => !order.includes(id))];
 
   return {
+    version: 3,
     visible: [...new Set(allowed)].filter(id => id !== 'petty-cash' || canViewPettyCash(actor))
       .filter(id => id !== 'morning-readiness' || canViewMorningReadiness(actor)),
     order: completeOrder.filter(id => id !== 'petty-cash' || canViewPettyCash(actor))

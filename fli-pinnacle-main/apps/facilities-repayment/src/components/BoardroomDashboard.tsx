@@ -16,6 +16,7 @@ import { fmtRs, r2 } from "../utils/finance";
 interface BoardroomDashboardProps {
   categories: Category[];
   facilities: Facility[];
+  canEdit: boolean;
   onInspectFacility: (facilityId: string, categoryCode: string) => void;
   onGoToNewFacility: (categoryCode?: string) => void;
   onOpenCombinedCheque: () => void;
@@ -27,6 +28,7 @@ type DrilldownCardKey = "CAPITAL" | "PAID" | "REMAINING" | "DUE30" | null;
 export const BoardroomDashboard: React.FC<BoardroomDashboardProps> = ({
   categories,
   facilities,
+  canEdit,
   onInspectFacility,
   onGoToNewFacility,
   onOpenCombinedCheque,
@@ -464,23 +466,23 @@ export const BoardroomDashboard: React.FC<BoardroomDashboardProps> = ({
             Print Board Brief
           </button>
 
-          <button
+          {canEdit && <button
             type="button"
             onClick={onOpenCombinedCheque}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#0F2547] bg-amber-300 rounded-lg hover:bg-amber-200 transition-colors whitespace-nowrap shrink-0"
           >
             <Plus className="w-3.5 h-3.5" />
             Combined Cheque
-          </button>
+          </button>}
 
-          <button
+          {canEdit && <button
             type="button"
             onClick={() => onGoToNewFacility()}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 transition-colors whitespace-nowrap shrink-0"
           >
             <Plus className="w-3.5 h-3.5" />
             Add Loan / Lease
-          </button>
+          </button>}
         </div>
       </div>
 
@@ -719,7 +721,7 @@ export const BoardroomDashboard: React.FC<BoardroomDashboardProps> = ({
                         <div className="px-4 py-5 text-center text-xs text-slate-500">
                           No {catBlock.category.name.toLowerCase()} facilities
                           yet.{" "}
-                          <button
+                          {canEdit && <button
                             type="button"
                             onClick={() =>
                               onGoToNewFacility(catBlock.category.code)
@@ -727,7 +729,7 @@ export const BoardroomDashboard: React.FC<BoardroomDashboardProps> = ({
                             className="font-semibold text-emerald-700 hover:underline"
                           >
                             + Add {catBlock.category.name}
-                          </button>
+                          </button>}
                         </div>
                       ) : (
                         catBlock.facilityDetails.map((item) => (
@@ -873,14 +875,14 @@ export const BoardroomDashboard: React.FC<BoardroomDashboardProps> = ({
                       {fmtRs(subtotalRemaining)}
                     </span>
                   </div>
-                  <button
+                  {canEdit && <button
                     type="button"
                     onClick={() => onGoToNewFacility(category.code)}
                     className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-500 rounded-md transition-colors whitespace-nowrap shrink-0"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     Add {category.name}
-                  </button>
+                  </button>}
                 </div>
               </div>
 
@@ -920,13 +922,13 @@ export const BoardroomDashboard: React.FC<BoardroomDashboardProps> = ({
                         >
                           No {showAllFacilities ? "" : "active "}
                           {category.name.toLowerCase()} facilities yet.{" "}
-                          <button
+                          {canEdit && <button
                             type="button"
                             onClick={() => onGoToNewFacility(category.code)}
                             className="font-semibold text-emerald-700 hover:underline"
                           >
                             + Add {category.name}
-                          </button>
+                          </button>}
                         </td>
                       </tr>
                     ) : (

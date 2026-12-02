@@ -28,6 +28,7 @@ import {
 interface FacilitiesWorkspaceProps {
   categories: Category[];
   facilities: Facility[];
+  canEdit: boolean;
   activeCategory: string;
   selectedFacilityId: string | null;
   onSelectCategory: (code: string) => void;
@@ -84,6 +85,7 @@ interface FacilitiesWorkspaceProps {
 export const FacilitiesWorkspace: React.FC<FacilitiesWorkspaceProps> = ({
   categories,
   facilities,
+  canEdit,
   activeCategory,
   selectedFacilityId,
   onSelectCategory,
@@ -324,10 +326,11 @@ export const FacilitiesWorkspace: React.FC<FacilitiesWorkspaceProps> = ({
           </div>
         </div>
 
-        <form
-          onSubmit={handleCategorySubmit}
-          className="flex items-center gap-2"
-        >
+        {canEdit && (
+          <form
+            onSubmit={handleCategorySubmit}
+            className="flex items-center gap-2"
+          >
           <input
             type="text"
             value={newCategoryName}
@@ -343,7 +346,8 @@ export const FacilitiesWorkspace: React.FC<FacilitiesWorkspaceProps> = ({
             <Plus className="w-3.5 h-3.5" />
             Add Category
           </button>
-        </form>
+          </form>
+        )}
       </div>
 
       {/* Master-Detail Split Grid */}
@@ -360,15 +364,17 @@ export const FacilitiesWorkspace: React.FC<FacilitiesWorkspaceProps> = ({
                   ({filteredFacilities.length})
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={onGoToNewFacility}
-                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-white bg-emerald-500 rounded-md hover:bg-emerald-400 transition-colors whitespace-nowrap shrink-0"
-                title={`Add a new ${activeCategoryObj?.name ?? "Facility"}`}
-              >
-                <Plus className="w-3.5 h-3.5" />
-                Add {activeCategoryObj?.name ?? "New"}
-              </button>
+              {canEdit && (
+                <button
+                  type="button"
+                  onClick={onGoToNewFacility}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-white bg-emerald-500 rounded-md hover:bg-emerald-400 transition-colors whitespace-nowrap shrink-0"
+                  title={`Add a new ${activeCategoryObj?.name ?? "Facility"}`}
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Add {activeCategoryObj?.name ?? "New"}
+                </button>
+              )}
             </div>
 
             <div className="flex flex-col sm:flex-row gap-2">
@@ -412,14 +418,14 @@ export const FacilitiesWorkspace: React.FC<FacilitiesWorkspaceProps> = ({
                 No {activeCategoryObj?.name ?? activeCategory} facilities match
                 this view.
               </p>
-              <button
+              {canEdit && <button
                 type="button"
                 onClick={onGoToNewFacility}
                 className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 transition-colors whitespace-nowrap shrink-0"
               >
                 <Plus className="w-3.5 h-3.5" />
                 Add {activeCategoryObj?.name ?? "Facility"}
-              </button>
+              </button>}
             </div>
           ) : (
             <div className="divide-y divide-slate-200">
@@ -508,14 +514,14 @@ export const FacilitiesWorkspace: React.FC<FacilitiesWorkspaceProps> = ({
               <p className="text-sm font-medium text-slate-700">
                 Select a Loan, Lease, or facility from the list
               </p>
-              <button
+              {canEdit && <button
                 type="button"
                 onClick={onGoToNewFacility}
                 className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 transition-colors"
               >
                 <Plus className="w-3.5 h-3.5" />
                 Add New Facility
-              </button>
+              </button>}
             </div>
           ) : (
             <div>
@@ -545,7 +551,7 @@ export const FacilitiesWorkspace: React.FC<FacilitiesWorkspaceProps> = ({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  <button
+                  {canEdit && <button
                     type="button"
                     onClick={() => {
                       setEditName(selectedFacility.name);
@@ -561,9 +567,9 @@ export const FacilitiesWorkspace: React.FC<FacilitiesWorkspaceProps> = ({
                   >
                     <Pencil className="w-3.5 h-3.5" />
                     Edit
-                  </button>
+                  </button>}
 
-                  {confirmDeleteId === selectedFacility.id ? (
+                  {canEdit && confirmDeleteId === selectedFacility.id ? (
                     <div className="inline-flex items-center gap-1 bg-red-600/90 rounded-lg px-2 py-1">
                       <button
                         type="button"
@@ -583,7 +589,7 @@ export const FacilitiesWorkspace: React.FC<FacilitiesWorkspaceProps> = ({
                         Cancel
                       </button>
                     </div>
-                  ) : (
+                  ) : canEdit ? (
                     <button
                       type="button"
                       onClick={() => setConfirmDeleteId(selectedFacility.id)}
@@ -592,7 +598,7 @@ export const FacilitiesWorkspace: React.FC<FacilitiesWorkspaceProps> = ({
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
-                  )}
+                  ) : null}
 
                   <button
                     type="button"
@@ -623,7 +629,7 @@ export const FacilitiesWorkspace: React.FC<FacilitiesWorkspaceProps> = ({
                 </div>
               </div>
 
-              {isEditingDetails && (
+              {canEdit && isEditingDetails && (
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
@@ -748,7 +754,7 @@ export const FacilitiesWorkspace: React.FC<FacilitiesWorkspaceProps> = ({
                           {selectedFacility.doc.name}
                         </span>
                       </button>
-                      <label className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 hover:text-emerald-900 cursor-pointer w-fit">
+                      {canEdit && <label className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 hover:text-emerald-900 cursor-pointer w-fit">
                         <Plus className="w-3 h-3" />
                         <span>Add / Replace Document</span>
                         <input
@@ -760,7 +766,7 @@ export const FacilitiesWorkspace: React.FC<FacilitiesWorkspaceProps> = ({
                             e.target.value = "";
                           }}
                         />
-                      </label>
+                      </label>}
                     </dd>
                   </div>
                 </dl>
@@ -800,7 +806,7 @@ export const FacilitiesWorkspace: React.FC<FacilitiesWorkspaceProps> = ({
               </div>
 
               {/* Record Payment Bar */}
-              <form
+              {canEdit && <form
                 onSubmit={handlePaymentSubmit}
                 className="px-6 py-3.5 border-b border-slate-200 bg-[#ECFDF5] space-y-2"
               >
@@ -857,7 +863,7 @@ export const FacilitiesWorkspace: React.FC<FacilitiesWorkspaceProps> = ({
                     Add Payment
                   </button>
                 </div>
-              </form>
+              </form>}
 
               {/* Schedule Table (Matching User's Real CSV Columns + Cheque/PDC Tracking) */}
               <div className="px-6 py-4 border-b border-slate-200 space-y-2.5">
@@ -873,11 +879,12 @@ export const FacilitiesWorkspace: React.FC<FacilitiesWorkspaceProps> = ({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5">
-                    {selectedFacility.schedule.some(
-                      (r) =>
-                        r.status === "PENDING" &&
-                        r.paymentMode !== "STANDING_ORDER"
-                    ) && (
+                    {canEdit &&
+                      selectedFacility.schedule.some(
+                        (r) =>
+                          r.status === "PENDING" &&
+                          r.paymentMode !== "STANDING_ORDER"
+                      ) && (
                       <button
                         type="button"
                         onClick={() =>
@@ -903,7 +910,7 @@ export const FacilitiesWorkspace: React.FC<FacilitiesWorkspaceProps> = ({
                       Template
                     </button>
 
-                    <button
+                    {canEdit && <button
                       type="button"
                       onClick={() => onFeedExcelToFacility(selectedFacility.id)}
                       className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-md transition-colors whitespace-nowrap shrink-0"
@@ -911,20 +918,20 @@ export const FacilitiesWorkspace: React.FC<FacilitiesWorkspaceProps> = ({
                     >
                       <FileSpreadsheet className="w-3 h-3" />
                       Feed Excel / CSV
-                    </button>
+                    </button>}
 
-                    <button
+                    {canEdit && <button
                       type="button"
                       onClick={handleOpenAddInstallment}
                       className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-white bg-[#1E3A8A] hover:bg-[#0F2547] rounded-md transition-colors whitespace-nowrap shrink-0"
                     >
                       <Plus className="w-3 h-3 text-emerald-300" />
                       Add Installment
-                    </button>
+                    </button>}
                   </div>
                 </div>
 
-                {showAddInstForm && (
+                {canEdit && showAddInstForm && (
                   <form
                     onSubmit={handleAddInstallmentSubmit}
                     className="p-3 bg-[#EDF3FA] border border-blue-200 rounded-lg flex flex-wrap items-end gap-2"
@@ -1032,7 +1039,7 @@ export const FacilitiesWorkspace: React.FC<FacilitiesWorkspaceProps> = ({
                   </form>
                 )}
 
-                {editingInstIdx !== null &&
+                {canEdit && editingInstIdx !== null &&
                   selectedFacility.schedule[editingInstIdx] && (
                     <div className="p-3 bg-[#ECFDF5] border border-emerald-300 rounded-lg flex flex-wrap items-end gap-2">
                       <div className="text-xs font-semibold text-[#065F46] mr-2 self-center">
@@ -1187,17 +1194,23 @@ export const FacilitiesWorkspace: React.FC<FacilitiesWorkspaceProps> = ({
                             colSpan={8}
                             className="py-6 px-3 text-center text-slate-500"
                           >
-                            No schedule rows yet. Click{" "}
-                            <button
-                              type="button"
-                              onClick={() =>
-                                onFeedExcelToFacility(selectedFacility.id)
-                              }
-                              className="font-semibold text-emerald-700 hover:underline"
-                            >
-                              Feed Excel / CSV
-                            </button>{" "}
-                            or + Add Installment above.
+                            No schedule rows yet.
+                            {canEdit && (
+                              <>
+                                {" "}
+                                Click{" "}
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onFeedExcelToFacility(selectedFacility.id)
+                                  }
+                                  className="font-semibold text-emerald-700 hover:underline"
+                                >
+                                  Feed Excel / CSV
+                                </button>{" "}
+                                or + Add Installment above.
+                              </>
+                            )}
                           </td>
                         </tr>
                       ) : (
@@ -1261,7 +1274,7 @@ export const FacilitiesWorkspace: React.FC<FacilitiesWorkspaceProps> = ({
                                   <CheckCircle2 className="w-3.5 h-3.5" />
                                   PAID
                                 </span>
-                              ) : (
+                              ) : canEdit ? (
                                 <div className="inline-flex items-center gap-1">
                                   <button
                                     type="button"
@@ -1296,6 +1309,10 @@ export const FacilitiesWorkspace: React.FC<FacilitiesWorkspaceProps> = ({
                                       : "Mark Paid"}
                                   </button>
                                 </div>
+                              ) : (
+                                <span className="text-[11px] font-semibold text-amber-700">
+                                  PENDING
+                                </span>
                               )}
                             </td>
                           </tr>
@@ -1317,14 +1334,14 @@ export const FacilitiesWorkspace: React.FC<FacilitiesWorkspaceProps> = ({
                       ({selectedFacility.payments.length})
                     </span>
                   </div>
-                  <button
+                  {canEdit && <button
                     type="button"
                     onClick={() => payAmountInputRef.current?.focus()}
                     className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-md transition-colors whitespace-nowrap shrink-0"
                   >
                     <Plus className="w-3 h-3" />
                     Add Payment
-                  </button>
+                  </button>}
                 </div>
 
                 <div className="overflow-x-auto border border-slate-200 rounded-lg max-h-[240px] overflow-y-auto">

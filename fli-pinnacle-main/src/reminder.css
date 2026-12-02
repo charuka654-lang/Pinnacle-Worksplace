@@ -1,3 +1,34 @@
+.hydration-screen-track {
+  position: fixed;
+  z-index: 40;
+  right: 0;
+  bottom: max(0.75rem, env(safe-area-inset-bottom));
+  left: 0;
+  height: 7rem;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.hydration-screen-walker {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+  width: max-content;
+  animation: hydration-walk-across 18s linear infinite;
+}
+
+.hydration-screen-reminder-bubble {
+  max-width: min(17rem, 55vw);
+  margin-bottom: 2rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 1rem;
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+
 .hydration-walker {
   overflow: visible;
 }
@@ -30,7 +61,24 @@
   to { transform: rotate(17deg); }
 }
 
+@keyframes hydration-walk-across {
+  from {
+    left: 0;
+    transform: translateX(-100%);
+  }
+  to {
+    left: 100%;
+    transform: translateX(0);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .hydration-screen-walker {
+    left: 50%;
+    animation: none;
+    transform: translateX(-50%);
+  }
+
   .hydration-walker-body,
   .hydration-walker-arm,
   .hydration-walker-leg {

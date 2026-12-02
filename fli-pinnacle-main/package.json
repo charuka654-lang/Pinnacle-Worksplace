@@ -3,6 +3,9 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
   "scripts": {
     "predev": "npm run build:facilities",
     "dev": "vite",
@@ -10,11 +13,13 @@
     "build": "vite build",
     "build:facilities": "node scripts/build-facilities.mjs",
     "lint": "oxlint",
+    "lan": "npm run build && node server/lan-server.mjs",
     "preview": "vite preview",
     "test": "node --test"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.5",
+    "chart.js": "^4.6.2",
     "lucide-react": "^1.80.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

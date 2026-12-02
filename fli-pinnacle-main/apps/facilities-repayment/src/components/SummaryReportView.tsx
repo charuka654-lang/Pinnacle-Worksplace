@@ -13,6 +13,7 @@ import { fmtRs, r2 } from "../utils/finance";
 interface SummaryReportViewProps {
   categories: Category[];
   facilities: Facility[];
+  canEdit: boolean;
   onInspectFacility: (facility: Facility) => void;
   onPrintStatement: (facility: Facility) => void;
   onGoToNewFacility: () => void;
@@ -22,6 +23,7 @@ interface SummaryReportViewProps {
 export const SummaryReportView: React.FC<SummaryReportViewProps> = ({
   categories,
   facilities,
+  canEdit,
   onInspectFacility,
   onPrintStatement,
   onGoToNewFacility,
@@ -129,14 +131,14 @@ export const SummaryReportView: React.FC<SummaryReportViewProps> = ({
             <option value="COMPLETED">Completed</option>
           </select>
 
-          <button
+          {canEdit && <button
             type="button"
             onClick={onGoToNewFacility}
             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 transition-colors whitespace-nowrap shrink-0"
           >
             <Plus className="w-3.5 h-3.5" />
             Add Facility
-          </button>
+          </button>}
         </div>
       </div>
 
