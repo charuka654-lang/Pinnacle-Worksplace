@@ -1,4 +1,3 @@
-import { DEFAULT_COMMON_PIN, verifyLocalLogin, changeLocalPassword, resetUserPasswordBySuperuser, getSavedLocalSession, clearLocalSession } from './localAuth';
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   Activity,

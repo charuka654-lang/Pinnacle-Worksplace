@@ -9,9 +9,7 @@ Currently, two official plugins are available:
 
 ## Deploying with GitHub and Vercel
 
-Vercel is configured to install dependencies with `npm ci`, run `npm run build`, and publish `dist`. The build also creates the Facilities & Repayment app under the public assets.
-
-The static Vercel deployment serves only the frontend and does not run the SQLite database or authentication API. Use the included Node server (`npm run lan`) for server-backed sign-in, password management, and persisted application data. Review and replace the seeded employee names, contact details, and Facilities & Repayment data before using real employee or financial information.
+Vercel installs dependencies, runs `npm run build`, publishes `dist`, and deploys the Node API functions under `api/`. Authentication and application data use a persistent Neon Postgres database connected through Vercel Storage; the Vercel functions do not use the local SQLite file because serverless function filesystems are temporary and are not shared between instances.
 
 To publish from this project directory:
 
@@ -27,10 +25,15 @@ To publish from this project directory:
    git push -u origin main
    ```
 
-3. In Vercel, import that GitHub repository. Use this project directory as the Root Directory; Vercel will read `vercel.json` for the build and output settings. This static deployment does not include the server database or authentication service.
-4. For server-backed use, run the Node service on a trusted host as described below. Use Node.js 22.13 or newer.
+3. In Vercel, import that GitHub repository. Use this project directory as the Root Directory; `vercel.json` defines the Vite build and output settings.
+4. In the Vercel project, open **Storage**, create or connect a **Neon Postgres** database, and link it to this project. Make sure `POSTGRES_URL`, `DATABASE_URL`, or `POSTGRES_URL_NON_POOLING` is available to the Production and Preview deployments, then redeploy. No Firebase account is needed. The API creates its tables and initial employee accounts automatically the first time it is used.
+5. Use Node.js 22.13 or newer. Review and replace the seeded employee names, contact details, and Facilities & Repayment data before using real employee or financial information.
 
-You can validate the production bundle locally with `npm run build`.
+All seeded employees initially sign in with their employee ID (or company email) and the shared temporary password `1234`. Each account is required to choose a new password on first sign-in. New passwords are hashed and stored in Postgres, so they persist across refreshes, browsers, and Vercel function instances. Existing SQLite databases are not automatically copied to Neon; existing accounts in a new Neon database start with the temporary password.
+
+If the database has not been connected, login returns a clear database-setup error rather than accepting arbitrary credentials or showing a generic success. Never commit database URLs, passwords, or other deployment secrets. The optional Super User account is created when `SUPERUSER_INITIAL_PASSWORD` is configured; see **Super User administration** below.
+
+You can validate the production bundle locally with `npm run build`. The local `npm run lan` service continues to use SQLite and does not need Neon.
 
 ## Office Wi-Fi Speed File Drop
 
@@ -53,7 +56,7 @@ Changing the environment variable later does not reset existing accounts. Passwo
 
 ### Super User administration
 
-To create the separate Super User account in a new or existing database, set `SUPERUSER_INITIAL_PASSWORD` before starting the Node server for the first time with that account. Use a unique password of 8–128 characters and keep it in your deployment environment or secret manager; do not put it in source control. For example:
+To create the separate Super User account on Vercel, add `SUPERUSER_INITIAL_PASSWORD` (8–128 characters) under the project's environment variables, then redeploy. Keep it in Vercel's secret environment settings; do not put it in source control. For the local Node server, set it before starting the server:
 
 ```powershell
 $env:SUPERUSER_INITIAL_PASSWORD = "Choose-a-unique-secret"
