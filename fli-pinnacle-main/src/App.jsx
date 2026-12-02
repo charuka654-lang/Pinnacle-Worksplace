@@ -1478,7 +1478,8 @@ export default function App() {
   }, []);
 
   const loadAppDataForUser = useCallback(async (userId) => {
-    if (userId !== SUPERUSER_PROFILE.id && !INITIAL_USERS.some(user => user.id === userId)) {
+    // Allow authenticated accounts returned by /api/auth/login
+    if (!userId) {
       throw new Error('The signed-in account is not part of this application.');
     }
     const response = await fetch('/api/app-data', { credentials: 'same-origin' });
