@@ -22,6 +22,8 @@
     "@tailwindcss/vite": "^4.3.5",
     "chart.js": "^4.6.2",
     "lucide-react": "^1.80.0",
+    "pusher": "^5.3.4",
+    "pusher-js": "^8.6.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tailwindcss": "^4.3.5",

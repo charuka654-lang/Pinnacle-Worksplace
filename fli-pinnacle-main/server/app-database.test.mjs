@@ -118,6 +118,50 @@ test('first sign-in requires a server-stored password change and new password su
   assert.equal(returningLogin.payload.mustChangePassword, false);
 });
 
+test('Pusher private channel authorization requires a signed-in session', async t => {
+  const keys = ['PUSHER_APP_ID', 'PUSHER_KEY', 'PUSHER_SECRET', 'PUSHER_CLUSTER'];
+  const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  Object.assign(process.env, {
+    PUSHER_APP_ID: 'test-app',
+    PUSHER_KEY: 'test-key',
+    PUSHER_SECRET: 'test-secret',
+    PUSHER_CLUSTER: 'mt1'
+  });
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'fli-pusher-auth-'));
+  const app = await createTestServer(path.join(directory, 'pinnacle.sqlite'));
+  t.after(async () => {
+    await app.close();
+    await rm(directory, { recursive: true, force: true });
+    for (const key of keys) {
+      if (previous[key] === undefined) delete process.env[key];
+      else process.env[key] = previous[key];
+    }
+  });
+
+  const login = await signIn(app.baseUrl, 'FLI-FIN-001');
+  const body = new URLSearchParams({
+    socket_id: '123.456',
+    channel_name: 'private-app-data'
+  });
+  const authorized = await fetch(`${app.baseUrl}/api/realtime/auth`, {
+    method: 'POST',
+    headers: {
+      Cookie: login.cookie,
+      'Content-Type': 'application/x-www-form-urlencoded'
+    },
+    body
+  });
+  assert.equal(authorized.status, 200);
+  assert.match((await authorized.json()).auth, /^test-key:[a-f0-9]{64}$/);
+
+  const unauthorized = await fetch(`${app.baseUrl}/api/realtime/auth`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body
+  });
+  assert.equal(unauthorized.status, 401);
+});
+
 test('application data is stored in SQLite and private petty cash is limited to Dinithi', async t => {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'fli-app-data-'));
   const app = await createTestServer(path.join(directory, 'pinnacle.sqlite'));

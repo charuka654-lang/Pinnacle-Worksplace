@@ -10,6 +10,11 @@ import {
   sanitizeWidgetPreferences,
   validateMonthEndTransition
 } from '../src/appSecurity.js';
+import {
+  authorizeAppDataChannel,
+  getPusherStatus,
+  publishAppDataUpdate
+} from './pusher-realtime.mjs';
 
 const SESSION_COOKIE = 'fli_session';
 const SESSION_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
@@ -112,8 +117,12 @@ async function readJsonBody(request) {
     }
     chunks.push(chunk);
   }
+  const body = Buffer.concat(chunks).toString('utf8');
+  if (String(request.headers['content-type'] || '').includes('application/x-www-form-urlencoded')) {
+    return Object.fromEntries(new URLSearchParams(body));
+  }
   try {
-    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    return JSON.parse(body);
   } catch {
     throw new ApiError(400, 'Request body must be valid JSON.');
   }
@@ -322,7 +331,11 @@ export async function createAppDatabase(options = {}) {
   };
 
   const handleRequest = async (request, response, requestUrl = new URL(request.url || '/', 'http://localhost')) => {
-    if (!requestUrl.pathname.startsWith('/api/auth/') && requestUrl.pathname !== '/api/app-data') {
+    if (
+      !requestUrl.pathname.startsWith('/api/auth/') &&
+      requestUrl.pathname !== '/api/app-data' &&
+      requestUrl.pathname !== '/api/realtime/auth'
+    ) {
       return false;
     }
 
@@ -339,6 +352,25 @@ export async function createAppDatabase(options = {}) {
         !passwordChangeAllowedRoutes.has(requestUrl.pathname)
       ) {
         jsonResponse(response, 403, { error: 'Change your password before using this application feature.' });
+        return true;
+      }
+
+      if (requestUrl.pathname === '/api/realtime/auth' && request.method === 'POST') {
+        if (!currentSession) {
+          jsonResponse(response, 401, { error: 'Sign in is required.' });
+          return true;
+        }
+        const body = await readJsonBody(request);
+        try {
+          const authorization = authorizeAppDataChannel(body.socket_id, body.channel_name);
+          jsonResponse(response, 200, authorization);
+        } catch (error) {
+          if (Number.isInteger(error?.status)) {
+            jsonResponse(response, error.status, { error: error.message });
+            return true;
+          }
+          throw error;
+        }
         return true;
       }
 
@@ -505,7 +537,7 @@ export async function createAppDatabase(options = {}) {
           if (row.data_key === 'pettyCashState' && session.userId !== 'dinithi') continue;
           values[row.data_key] = JSON.parse(row.value_json);
         }
-        jsonResponse(response, 200, { values });
+        jsonResponse(response, 200, { values, realtime: getPusherStatus() });
         return true;
       }
 
@@ -531,13 +563,14 @@ export async function createAppDatabase(options = {}) {
           jsonResponse(response, 403, { error: 'You are not authorized to update Finance GPS data.' });
           return true;
         }
+        const updatedAt = new Date().toISOString();
         if (body.key === 'dashboardPreferences' && !SHARED_APP_DATA_KEYS.has(body.key)) {
           const sanitized = normalizeAppDataValue(body.key, body.value, session.userId);
           const query = body.initialize
             ? `INSERT OR IGNORE INTO app_data (scope, data_key, value_json, updated_at) VALUES (?, ?, ?, ?)`
             : `INSERT INTO app_data (scope, data_key, value_json, updated_at) VALUES (?, ?, ?, ?)
                ON CONFLICT(scope, data_key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`;
-          database.prepare(query).run(session.userId, body.key, JSON.stringify(sanitized), new Date().toISOString());
+          database.prepare(query).run(session.userId, body.key, JSON.stringify(sanitized), updatedAt);
         } else {
           if (!SHARED_APP_DATA_KEYS.has(body.key)) {
             jsonResponse(response, 400, { error: 'Application data key is invalid.' });
@@ -563,9 +596,16 @@ export async function createAppDatabase(options = {}) {
             ? `INSERT OR IGNORE INTO app_data (scope, data_key, value_json, updated_at) VALUES ('shared', ?, ?, ?)`
             : `INSERT INTO app_data (scope, data_key, value_json, updated_at) VALUES ('shared', ?, ?, ?)
                ON CONFLICT(scope, data_key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`;
-          database.prepare(query).run(body.key, JSON.stringify(storedValue), new Date().toISOString());
+          database.prepare(query).run(body.key, JSON.stringify(storedValue), updatedAt);
         }
-        jsonResponse(response, 200, { saved: true });
+        const realtime = SHARED_APP_DATA_KEYS.has(body.key)
+          ? await publishAppDataUpdate({
+            key: body.key,
+            actorId: session.userId,
+            updatedAt
+          })
+          : { status: 'not_applicable' };
+        jsonResponse(response, 200, { saved: true, realtime });
         return true;
       }
 

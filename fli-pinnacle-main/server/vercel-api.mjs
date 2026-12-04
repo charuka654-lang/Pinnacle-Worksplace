@@ -8,6 +8,11 @@ import {
   sanitizeWidgetPreferences,
   validateMonthEndTransition
 } from '../src/appSecurity.js';
+import {
+  authorizeAppDataChannel,
+  getPusherStatus,
+  publishAppDataUpdate
+} from './pusher-realtime.mjs';
 
 const SESSION_COOKIE = 'fli_session';
 const SESSION_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
@@ -136,6 +141,9 @@ function requestBody(request) {
   if (typeof request.body === 'string') {
     if (Buffer.byteLength(request.body, 'utf8') > MAX_JSON_BYTES) {
       throw new ApiError(413, 'Request is too large.');
+    }
+    if (String(request.headers['content-type'] || '').includes('application/x-www-form-urlencoded')) {
+      return Object.fromEntries(new URLSearchParams(request.body));
     }
     try {
       return JSON.parse(request.body || '{}');
@@ -444,6 +452,24 @@ async function handleRequestWithDatabase(request, response, route, sql) {
     await handleLogin(sql, request, response);
     return;
   }
+  if (route === '/api/realtime/auth' && request.method === 'POST') {
+    if (!currentSession) {
+      jsonResponse(response, 401, { error: 'Sign in is required.' });
+      return;
+    }
+    const body = requestBody(request);
+    try {
+      const authorization = authorizeAppDataChannel(body.socket_id, body.channel_name);
+      jsonResponse(response, 200, authorization);
+    } catch (error) {
+      if (Number.isInteger(error?.status)) {
+        jsonResponse(response, error.status, { error: error.message });
+        return;
+      }
+      throw error;
+    }
+    return;
+  }
   if (route === '/api/auth/session' && request.method === 'GET') {
     if (!currentSession) {
       jsonResponse(response, 401, { error: 'Sign in is required.' }, {
@@ -562,7 +588,7 @@ async function handleRequestWithDatabase(request, response, route, sql) {
       if (row.data_key === 'pettyCashState' && currentSession.userId !== 'dinithi') continue;
       values[row.data_key] = JSON.parse(row.value_json);
     }
-    jsonResponse(response, 200, { values });
+    jsonResponse(response, 200, { values, realtime: getPusherStatus() });
     return;
   }
   if (route === '/api/app-data' && request.method === 'PUT') {
@@ -604,7 +630,14 @@ async function handleRequestWithDatabase(request, response, route, sql) {
           SET value_json = EXCLUDED.value_json, updated_at = EXCLUDED.updated_at
         `;
       }
-      jsonResponse(response, 200, { saved: true });
+      const realtime = SHARED_APP_DATA_KEYS.has(body.key)
+        ? await publishAppDataUpdate({
+          key: body.key,
+          actorId: currentSession.userId,
+          updatedAt
+        })
+        : { status: 'not_applicable' };
+      jsonResponse(response, 200, { saved: true, realtime });
       return;
     }
     if (!SHARED_APP_DATA_KEYS.has(body.key)) {
@@ -641,7 +674,12 @@ async function handleRequestWithDatabase(request, response, route, sql) {
         SET value_json = EXCLUDED.value_json, updated_at = EXCLUDED.updated_at
       `;
     }
-    jsonResponse(response, 200, { saved: true });
+    const realtime = await publishAppDataUpdate({
+      key: body.key,
+      actorId: currentSession.userId,
+      updatedAt
+    });
+    jsonResponse(response, 200, { saved: true, realtime });
     return;
   }
   jsonResponse(response, 404, { error: 'Not found.' });
@@ -649,7 +687,11 @@ async function handleRequestWithDatabase(request, response, route, sql) {
 
 export default async function handleVercelApi(request, response) {
   const route = new URL(request.url || '/', 'https://vercel.invalid').pathname;
-  if (!route.startsWith('/api/auth/') && route !== '/api/app-data') {
+  if (
+    !route.startsWith('/api/auth/') &&
+    route !== '/api/app-data' &&
+    route !== '/api/realtime/auth'
+  ) {
     jsonResponse(response, 404, { error: 'Not found.' });
     return;
   }

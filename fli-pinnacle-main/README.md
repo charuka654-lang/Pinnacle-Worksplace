@@ -9,7 +9,7 @@ Currently, two official plugins are available:
 
 ## Deploying with GitHub and Vercel
 
-Vercel installs dependencies, runs `npm run build`, publishes `dist`, and deploys the Node API functions under `api/`. Authentication and application data use a persistent Neon Postgres database connected through Vercel Storage; the Vercel functions do not use the local SQLite file because serverless function filesystems are temporary and are not shared between instances.
+Vercel installs dependencies, runs `npm run build`, publishes `dist`, and deploys the Node API functions under `api/`. Authentication and selected shared application data use a persistent Neon Postgres database connected through Vercel Storage; the Vercel functions do not use the local SQLite file because serverless function filesystems are temporary and are not shared between instances.
 
 To publish from this project directory:
 
@@ -28,6 +28,13 @@ To publish from this project directory:
 3. In Vercel, import that GitHub repository. Use this project directory as the Root Directory; `vercel.json` defines the Vite build and output settings.
 4. In the Vercel project, open **Storage**, create or connect a **Neon Postgres** database, and link it to this project. Make sure `POSTGRES_URL`, `DATABASE_URL`, or `POSTGRES_URL_NON_POOLING` is available to the Production and Preview deployments, then redeploy. No Firebase account is needed. The API creates its tables and initial employee accounts automatically the first time it is used.
 5. Use Node.js 22.13 or newer. Review and replace the seeded employee names, contact details, and Facilities & Repayment data before using real employee or financial information.
+6. To enable live updates for data already stored by `/api/app-data`, create a Pusher Channels app and add these variables to the Vercel project for every deployment environment:
+   - Server-only: `PUSHER_APP_ID`, `PUSHER_KEY`, `PUSHER_SECRET`, and `PUSHER_CLUSTER`.
+   - Frontend build: `VITE_PUSHER_KEY` (the same value as `PUSHER_KEY`) and `VITE_PUSHER_CLUSTER` (the same value as `PUSHER_CLUSTER`).
+   
+   Never prefix `PUSHER_SECRET` with `VITE_` or expose it in browser code. Redeploy after adding or changing the variables; Vite embeds the public key and cluster during the build. Pusher only sends private-channel change notifications; the app then reloads the updated values from Neon.
+
+   Live updates currently cover petty cash, month-end assignments, Finance GPS activities/review notes, and avatar preferences. Other modules—including chat, Facilities & Repayments, CollectionPulse, tasks, reconciliations, calendar, ideas, and feedback—still use browser storage or in-memory React state and do not yet synchronize between users/devices. Those modules need their own authenticated database persistence before they can be made part of the shared live system.
 
 All seeded employees initially sign in with their employee ID (or company email) and the shared temporary password `1234`. Each account is required to choose a new password on first sign-in. New passwords are hashed and stored in Postgres, so they persist across refreshes, browsers, and Vercel function instances. Existing SQLite databases are not automatically copied to Neon; existing accounts in a new Neon database start with the temporary password.
 
@@ -108,3 +115,5 @@ The React Compiler is not enabled on this template because of its impact on dev 
 ## Expanding the Oxlint configuration
 
 If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+#   F L i - P u l s e  
+ 

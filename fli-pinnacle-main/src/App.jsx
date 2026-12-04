@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -98,6 +98,7 @@ import {
 } from './features/collectionpulse/utils/reportStorage.ts';
 import EmployeeAvatar from './features/profile/EmployeeAvatar.jsx';
 import { AVATAR_GENDER_OPTIONS } from './features/profile/employeeAvatar.js';
+import { createAppDataRealtimeClient } from './realtime.js';
 import './reminder.css';
 
 // ============================================================================
@@ -1196,11 +1197,14 @@ export default function App() {
   const [authReady, setAuthReady] = useState(false);
   const [authError, setAuthError] = useState('');
   const [databaseSaveError, setDatabaseSaveError] = useState('');
+  const [realtimeError, setRealtimeError] = useState('');
+  const remoteAppDataValuesRef = useRef({});
   const [forcedPasswordChangeUserId, setForcedPasswordChangeUserId] = useState(null);
   const [appDataLoadedUserId, setAppDataLoadedUserId] = useState(null);
   const [darkMode, setDarkMode] = useState(false);
   const [eyeCareMode, setEyeCareMode] = useState(true);
   const [activeNav, setActiveNav] = useState('dashboard');
+  const [hydrationReminderDismissed, setHydrationReminderDismissed] = useState(false);
   const [isSidebarHovered, setIsSidebarHovered] = useState(false);
   const [isSidebarPinned, setIsSidebarPinned] = useState(false);
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
@@ -1418,6 +1422,7 @@ export default function App() {
     });
     const payload = await response.json();
     if (!response.ok) throw new Error(payload.error || 'Could not save application data to the server.');
+    return payload;
   }, []);
 
   const persistAppData = useCallback((key, value) => {
@@ -1443,9 +1448,24 @@ export default function App() {
         console.error(`Unable to save local cache (${storageKey}).`, error);
       }
     }
+    const remoteValue = remoteAppDataValuesRef.current[key];
+    if (remoteValue !== undefined) {
+      delete remoteAppDataValuesRef.current[key];
+      if (remoteValue === JSON.stringify(value)) return;
+    }
     if (!currentUser || appDataLoadedUserId !== currentUser.id) return;
     void saveAppDataToServer(key, value)
-      .then(() => setDatabaseSaveError(''))
+      .then(payload => {
+        setDatabaseSaveError('');
+        const status = payload.realtime?.status;
+        if (status === 'not_configured' || status === 'misconfigured') {
+          setRealtimeError(`Saved to the database, but live updates are not configured. Missing: ${payload.realtime.missingKeys.join(', ')}.`);
+        } else if (status === 'failed') {
+          setRealtimeError('Saved to the database, but Pusher could not send the live update. Check the Vercel function logs.');
+        } else if (status === 'published') {
+          setRealtimeError('');
+        }
+      })
       .catch(error => {
         console.error(`Unable to save ${key} to the server database.`, error);
         setDatabaseSaveError(error.message || `Unable to save ${key} to the server database.`);
@@ -1569,6 +1589,40 @@ export default function App() {
     setShowWelcomeModal(true);
   }, []);
 
+  const refreshSharedAppDataKey = useCallback(async (key) => {
+    const response = await fetch('/api/app-data', { credentials: 'same-origin' });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || 'Could not refresh shared application data.');
+    const values = payload.values || {};
+    if (key === 'pettyCashState' && currentUserId === 'dinithi' && values.pettyCashState) {
+      const state = sanitizePettyCashState(values.pettyCashState);
+      remoteAppDataValuesRef.current[key] = JSON.stringify(state);
+      setPettyCashState(state);
+    } else if (key === 'monthEndItems' && Array.isArray(values.monthEndItems)) {
+      const items = sanitizeMonthEndItems(values.monthEndItems, INITIAL_MONTH_END_ITEMS);
+      remoteAppDataValuesRef.current[key] = JSON.stringify(items);
+      setMonthEndItems(items);
+    } else if (key === 'financeGpsActivities' && Array.isArray(values.financeGpsActivities)) {
+      remoteAppDataValuesRef.current[key] = JSON.stringify(values.financeGpsActivities);
+      setFinanceGpsActivities(values.financeGpsActivities);
+    } else if (
+      key === 'financeGpsManagerNotes' &&
+      values.financeGpsManagerNotes &&
+      typeof values.financeGpsManagerNotes === 'object'
+    ) {
+      remoteAppDataValuesRef.current[key] = JSON.stringify(values.financeGpsManagerNotes);
+      setFinanceGpsManagerNotes(values.financeGpsManagerNotes);
+    } else if (key === 'avatarGenders' && values.avatarGenders) {
+      remoteAppDataValuesRef.current[key] = JSON.stringify(values.avatarGenders);
+      setUsers(previous => previous.map(user => ({
+        ...user,
+        gender: AVATAR_GENDER_OPTIONS.includes(values.avatarGenders[user.id])
+          ? values.avatarGenders[user.id]
+          : 'unspecified'
+      })));
+    }
+  }, [currentUserId]);
+
   const handleLogin = useCallback(async (identifier, password) => {
     const response = await fetch('/api/auth/login', {
       method: 'POST',
@@ -1646,6 +1700,42 @@ export default function App() {
       cancelled = true;
     };
   }, [loadAppDataForUser]);
+
+  useEffect(() => {
+    if (!currentUserId || appDataLoadedUserId !== currentUserId) return undefined;
+    const { client } = createAppDataRealtimeClient();
+    if (!client) return undefined;
+
+    const onConnectionStateChange = ({ current }) => {
+      if (current === 'connected') {
+        setRealtimeError('');
+      } else if (current === 'failed' || current === 'unavailable') {
+        setRealtimeError('Live updates are disconnected. Check the Pusher app configuration and network connection.');
+      }
+    };
+    const onSubscriptionError = () => {
+      setRealtimeError('Pusher could not authorize this live-update connection. Check the Vercel function logs.');
+    };
+    const channel = client.subscribe('private-app-data');
+    const onAppDataUpdated = event => {
+      if (typeof event?.key !== 'string') return;
+      void refreshSharedAppDataKey(event.key).catch(error => {
+        console.error('Unable to refresh application data after a live update:', error);
+        setRealtimeError(error.message || 'Unable to refresh data after a live update.');
+      });
+    };
+
+    client.connection.bind('state_change', onConnectionStateChange);
+    channel.bind('app-data.updated', onAppDataUpdated);
+    channel.bind('pusher:subscription_error', onSubscriptionError);
+    return () => {
+      client.connection.unbind('state_change', onConnectionStateChange);
+      channel.unbind('app-data.updated', onAppDataUpdated);
+      channel.unbind('pusher:subscription_error', onSubscriptionError);
+      client.unsubscribe('private-app-data');
+      client.disconnect();
+    };
+  }, [appDataLoadedUserId, currentUserId, refreshSharedAppDataKey]);
 
   useEffect(() => {
     persistAppData('pettyCashState', pettyCashState);
@@ -2366,6 +2456,11 @@ export default function App() {
             Server database save failed: {databaseSaveError}
           </div>
         )}
+        {realtimeError && (
+          <div role="alert" className="fixed top-44 right-5 z-50 max-w-md bg-amber-50 text-amber-900 border border-amber-300 px-4 py-3 rounded-2xl shadow-xl text-xs font-bold">
+            Live sync: {realtimeError}
+          </div>
+        )}
 
         {/* Dinithi -> Shani Handover Alert Banner for Shani */}
         {currentUser.id === 'shani' && !dinithiSlipsAcked && (
@@ -2417,6 +2512,8 @@ export default function App() {
               calendarEvents={calendarEvents}
               onAddCalendarEvent={(ev) => setCalendarEvents(prev => [...prev, ev])}
               waterGlasses={waterGlassesByUser[currentUser.id] || 2}
+              hydrationReminderDismissed={hydrationReminderDismissed}
+              onDismissHydrationReminder={() => setHydrationReminderDismissed(true)}
               pettyCashJob={canViewPettyCash(currentUser)
                 ? getPettyCashFor(currentUser, pettyCashState.job)
                 : null}
@@ -2997,6 +3094,23 @@ export default function App() {
             />
           )}
         </main>
+        {!hydrationReminderDismissed && (
+          <div className="hydration-screen-track" role="status">
+            <div className="hydration-screen-walker">
+              <div className="hydration-screen-reminder-bubble border border-sky-200 bg-[#F0F7FB] text-[#34445A] shadow-md dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+                <span>Take a short walk, then drink some water!</span>
+                <button
+                  type="button"
+                  onClick={() => setHydrationReminderDismissed(true)}
+                  className="hydration-screen-reminder-dismiss self-start rounded-md border border-blue-200 bg-white px-2 py-1 text-[10px] font-bold text-blue-800 hover:bg-blue-50 dark:border-slate-600 dark:bg-slate-800 dark:text-blue-300 dark:hover:bg-slate-700"
+                >
+                  Remind me later
+                </button>
+              </div>
+              <WalkingReminderCharacter className="h-20 w-16 shrink-0" />
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Bottom-Right Floating Instant Messenger Widget (Group & Individual 1-on-1) */}
@@ -3489,6 +3603,8 @@ function BentoDashboardHub({
   onAddCalendarEvent,
   waterGlasses,
   onAddWaterGlass,
+  hydrationReminderDismissed,
+  onDismissHydrationReminder,
   onNavigate,
   onOpenDirectChat,
   onAssignTask,
@@ -3500,7 +3616,6 @@ function BentoDashboardHub({
   const [newLinkName, setNewLinkName] = useState('');
   const [newLinkUrl, setNewLinkUrl] = useState('');
   const [showWidgetSettings, setShowWidgetSettings] = useState(false);
-  const [hydrationReminderDismissed, setHydrationReminderDismissed] = useState(false);
 
   // Monthly Calendar State
   const today = new Date();
@@ -3987,7 +4102,7 @@ function BentoDashboardHub({
                 </p>
                 <button
                   type="button"
-                  onClick={() => setHydrationReminderDismissed(true)}
+                  onClick={onDismissHydrationReminder}
                   className="min-h-8 mt-1 px-2.5 rounded-lg border border-blue-200 dark:border-slate-600 bg-white dark:bg-slate-800 text-[11px] font-extrabold text-blue-800 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-slate-700 transition"
                 >
                   Remind me later
@@ -4003,7 +4118,7 @@ function BentoDashboardHub({
               <button
                 onClick={() => {
                   onAddWaterGlass();
-                  setHydrationReminderDismissed(true);
+                  onDismissHydrationReminder();
                 }}
                 className="px-3.5 py-2 rounded-xl bg-blue-700 text-white text-xs font-extrabold hover:bg-blue-800 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
               >
@@ -4181,16 +4296,6 @@ function BentoDashboardHub({
           </div>
         </div>
       </div>
-      )}
-      {widgetPreferences.visible.includes('recognition') && !hydrationReminderDismissed && (
-        <div className="hydration-screen-track" aria-hidden="true">
-          <div className="hydration-screen-walker">
-            <span className="hydration-screen-reminder-bubble border border-sky-200 bg-[#F0F7FB] text-[#34445A] shadow-md dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
-              Take a short walk, then drink some water!
-            </span>
-            <WalkingReminderCharacter className="h-20 w-16 shrink-0" />
-          </div>
-        </div>
       )}
     </div>
   );
